@@ -1,0 +1,9 @@
+# Changelog
+
+## 0.1.0 · 2026-12-01
+
+- First version: the Google Calendar page in the Extensions menu, your week from Monday to Friday or one day, for one Google account or all of them.
+- The Next strip shows the next meeting with a Google Meet, Zoom or Microsoft Teams link, its countdown and Join, which opens it in your browser.
+- Click a meeting to see its time, its link, who comes and their answer, and its description.
+- A meeting that starts within 5 minutes or is in progress shows in the Overview, and the Extensions button shows the time of the next one.
+- An optional notification 5 minutes before a meeting opens the page on it. Needs Squadron 0.72.

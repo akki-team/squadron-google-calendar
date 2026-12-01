@@ -1,0 +1,73 @@
+{
+  "id": "google-calendar",
+  "version": "0.1.0",
+  "api": 1,
+  "squadron": ">=0.72.0",
+  "name": { "en": "Google Calendar", "fr": "Google Agenda" },
+  "description": {
+    "en": "Your week next to your agents: the meetings to come, a reminder 5 minutes before, and Join in one click",
+    "fr": "Votre semaine à côté de vos agents : les réunions à venir, un rappel 5 minutes avant, et Rejoindre en un clic"
+  },
+  "category": "tools",
+  "logo": "logo.svg",
+  "wasm": "target/wasm32-wasip2/release/google_calendar.wasm",
+  "permissions": {
+    "network": ["accounts.google.com", "oauth2.googleapis.com", "www.googleapis.com"]
+  },
+  "contributes": {
+    "items": [
+      {
+        "slot": "header.pages",
+        "id": "agenda",
+        "label": { "en": "Google Calendar", "fr": "Google Agenda" },
+        "hint": { "en": "Your meetings, and Join in one click", "fr": "Vos réunions, et Rejoindre en un clic" },
+        "icon": "logo",
+        "action": { "panel.open": "agenda" }
+      }
+    ],
+    "panels": [{ "id": "agenda", "title": { "en": "Google Calendar", "fr": "Google Agenda" }, "page": "panel/index.html" }],
+    "accounts": {
+      "label": { "en": "Google accounts", "fr": "Comptes Google" },
+      "check": true,
+      "fields": [
+        {
+          "id": "email",
+          "label": { "en": "Google address", "fr": "Adresse Google" },
+          "hint": { "en": "The address you sign in with", "fr": "L'adresse avec laquelle vous vous connectez" }
+        },
+        {
+          "id": "client-id",
+          "label": { "en": "OAuth client ID", "fr": "ID du client OAuth" },
+          "hint": { "en": "Ends with .apps.googleusercontent.com", "fr": "Finit par .apps.googleusercontent.com" }
+        },
+        {
+          "id": "client-secret",
+          "label": { "en": "OAuth client secret", "fr": "Secret du client OAuth" },
+          "kind": "secret",
+          "hint": {
+            "en": "No client yet? The Google Calendar page walks you through it, in about 10 minutes. The Gmail extension's client works too, once the Calendar API is on.",
+            "fr": "Pas encore de client ? La page Google Agenda vous guide, en 10 minutes environ. Le client de l'extension Gmail fonctionne aussi, une fois l'API Calendar activée."
+          },
+          "copy": ["https://www.googleapis.com/auth/calendar.readonly"]
+        },
+        { "id": "code", "label": { "en": "Sign-in", "fr": "Connexion" }, "kind": "captured" },
+        { "id": "refresh-token", "label": { "en": "Google access", "fr": "Accès Google" }, "kind": "captured" },
+        { "id": "access-token", "label": { "en": "Session", "fr": "Session" }, "kind": "captured" }
+      ]
+    },
+    "settings": {
+      "options": [
+        {
+          "id": "remind",
+          "label": { "en": "Remind me before a meeting", "fr": "Me rappeler une réunion" },
+          "hint": {
+            "en": "A system notification 5 minutes before a meeting that has a video link. A click opens the page on that meeting.",
+            "fr": "Une notification système 5 minutes avant une réunion qui a un lien visio. Un clic ouvre la page sur cette réunion."
+          },
+          "kind": "toggle",
+          "default": true
+        }
+      ]
+    }
+  }
+}
