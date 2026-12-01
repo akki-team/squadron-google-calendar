@@ -187,10 +187,7 @@ function dateLabel() {
     const s = S.anchor.toLocaleDateString(lang, { weekday: 'long', day: 'numeric', month: 'long' })
     return s.charAt(0).toUpperCase() + s.slice(1)
   }
-  const a = shown[0], b = shown[shown.length - 1]
-  const opts = { day: 'numeric', month: 'long' }
-  if (a.getMonth() === b.getMonth()) return `${a.getDate()} – ${b.toLocaleDateString(lang, { ...opts, year: 'numeric' })}`
-  return `${a.toLocaleDateString(lang, opts)} – ${b.toLocaleDateString(lang, { ...opts, year: 'numeric' })}`
+  return new Intl.DateTimeFormat(lang, { day: 'numeric', month: 'long', year: 'numeric' }).formatRange(shown[0], shown[shown.length - 1])
 }
 
 function barView() {
