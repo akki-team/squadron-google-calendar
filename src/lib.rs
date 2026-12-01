@@ -1,0 +1,330 @@
+mod cal;
+mod google;
+
+use cal::{Event, MINUTE, SOON, text};
+use google::{email, enc, get, signed_in};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use squadron_extension_api::{Account, Agent, Extension, host, squadron_extension};
+use std::collections::BTreeMap;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+const PANEL: &str = "agenda";
+const ITEM: &str = "agenda";
+const POLL: u32 = 60;
+const AHEAD: i64 = 7 * 24 * 60 * MINUTE;
+
+struct Calendar;
+
+pub fn now() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
+}
+
+fn now_ms() -> i64 {
+    now() as i64
+}
+
+thread_local! {
+    static UPCOMING: std::cell::RefCell<Vec<Event>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+fn state<T: for<'a> Deserialize<'a> + Default>(key: &str) -> T {
+    host::state_get(key)
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_default()
+}
+
+fn save<T: Serialize>(key: &str, value: &T) {
+    host::state_set(key, serde_json::to_string(value).ok().as_deref());
+}
+
+fn post(message: Value) {
+    host::panel_post(PANEL, &message.to_string());
+}
+
+fn option(id: &str) -> bool {
+    serde_json::from_str::<Value>(&host::options())
+        .ok()
+        .and_then(|o| o[id].as_bool())
+        .unwrap_or(true)
+}
+
+fn fr() -> bool {
+    host::state_get("lang").is_some_and(|l| l == "fr")
+}
+
+fn account(id: &str) -> Result<Account, String> {
+    host::accounts()
+        .into_iter()
+        .find(|a| a.id == id)
+        .ok_or_else(|| "This Google account is no longer in Settings › Extensions › Google Calendar.".into())
+}
+
+fn me(account: &Account) -> String {
+    host::state_get(&format!("email:{}", account.id)).unwrap_or_else(|| email(account))
+}
+
+fn live() -> Vec<Account> {
+    host::accounts()
+        .into_iter()
+        .filter(|a| signed_in(&a.id))
+        .collect()
+}
+
+fn status(account: &Account) -> &'static str {
+    let id = &account.id;
+    if signed_in(id) {
+        "ok"
+    } else if host::state_get(&format!("pending:{id}"))
+        .and_then(|t| t.parse::<u64>().ok())
+        .is_some_and(|t| now() - t < 300_000)
+    {
+        "pending"
+    } else if host::state_get(&format!("revoked:{id}")).is_some() {
+        "revoked"
+    } else {
+        "signin"
+    }
+}
+
+fn post_accounts() {
+    let accounts: Vec<Value> = host::accounts()
+        .iter()
+        .map(|a| json!({ "id": a.id, "email": me(a), "status": status(a) }))
+        .collect();
+    post(json!({ "type": "accounts", "accounts": accounts }));
+}
+
+fn sync_accounts(saved: Option<&str>) {
+    let mut known: BTreeMap<String, String> = state("known");
+    let accounts = host::accounts();
+    for a in &accounts {
+        let key = format!("{}|{}", email(a), google::field(a, "client-id"));
+        let changed = known.get(&a.id) != Some(&key);
+        let wanted = changed || saved == Some(a.id.as_str());
+        if !signed_in(&a.id)
+            && status(a) != "pending"
+            && wanted
+            && let Err(e) = google::sign_in(a)
+        {
+            host::notify("Google Calendar", &e);
+        }
+        known.insert(a.id.clone(), key);
+    }
+    known.retain(|id, _| accounts.iter().any(|a| &a.id == id));
+    save("known", &known);
+    post_accounts();
+}
+
+fn fetch(a: &Account, from: &str, to: &str) -> Result<Vec<Event>, String> {
+    let page = get(
+        &a.id,
+        &format!(
+            "/calendars/primary/events?singleEvents=true&orderBy=startTime&maxResults=250&timeMin={}&timeMax={}",
+            enc(from),
+            enc(to)
+        ),
+    )?;
+    let address = me(a);
+    Ok(page["items"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|v| cal::parse(v, &a.id, &address))
+        .collect())
+}
+
+fn events(m: &Value) -> Value {
+    let (from, to) = (text(&m["from"]), text(&m["to"]));
+    let wanted = text(&m["account"]);
+    let (mut all, mut errors) = (Vec::new(), Vec::new());
+    for a in live().into_iter().filter(|a| wanted.is_empty() || a.id == wanted) {
+        match fetch(&a, &from, &to) {
+            Ok(list) => all.extend(list),
+            Err(e) => errors.push(json!({ "account": me(&a), "error": e })),
+        }
+    }
+    json!({ "events": cal::merge(all), "errors": errors })
+}
+
+fn upcoming() -> Vec<Event> {
+    UPCOMING.with(|u| u.borrow().clone())
+}
+
+fn post_upcoming() {
+    post(json!({ "type": "upcoming", "events": upcoming(), "now": now_ms() }));
+}
+
+fn poll() {
+    let at = now_ms();
+    let (from, to) = (cal::iso(at), cal::iso(at + AHEAD));
+    let mut all = Vec::new();
+    for a in live() {
+        match fetch(&a, &from, &to) {
+            Ok(list) => all.extend(list),
+            Err(e) => host::log(&format!("google-calendar: {}: {e}", me(&a))),
+        }
+    }
+    UPCOMING.with(|u| *u.borrow_mut() = cal::merge(all));
+    apply();
+    remind();
+    post_upcoming();
+}
+
+fn apply() {
+    let list = upcoming();
+    let at = now_ms();
+    host::set_badge(ITEM, cal::badge(&list, at).as_deref());
+    let waiting = cal::next(&list, at).filter(|e| cal::waits(e, at));
+    let detail = waiting.map(|e| cal::waiting_detail(e, at, fr()));
+    let _ = host::set_waiting(ITEM, u32::from(waiting.is_some()), detail.as_deref(), None);
+}
+
+fn remind() {
+    let at = now_ms();
+    let mut sent: BTreeMap<String, i64> = state("reminded");
+    sent.retain(|_, end| *end > at);
+    if option("remind") {
+        for e in upcoming()
+            .iter()
+            .filter(|e| !e.all_day && !e.join.is_empty() && e.start > at && e.start - at <= SOON)
+        {
+            let key = format!("{}|{}", if e.uid.is_empty() { &e.id } else { &e.uid }, e.start);
+            if sent.contains_key(&key) {
+                continue;
+            }
+            sent.insert(key, e.end);
+            let n = cal::minutes_to(e, at);
+            let title = if e.title.trim().is_empty() { if fr() { "Réunion" } else { "Meeting" } } else { e.title.trim() };
+            let head = if fr() { format!("{title} dans {n} min") } else { format!("{title} in {n} min") };
+            let body = format!("{} – {} · {}", cal::local(e, e.start), cal::local(e, e.end), e.provider);
+            let data = json!({ "account": e.account, "id": e.id, "start": e.start }).to_string();
+            if let Err(err) = host::notify_page(&cal::cut(&head, 120), &body, ITEM, Some(&data)) {
+                host::log(&format!("google-calendar: {err}"));
+            }
+        }
+    }
+    save("reminded", &sent);
+}
+
+fn panel(m: Value) {
+    let rid = m["rid"].clone();
+    let kind = text(&m["type"]);
+    let answer: Result<Value, String> = match kind.as_str() {
+        "ready" => {
+            let lang = text(&m["lang"]);
+            if !lang.is_empty() && host::state_get("lang").as_deref() != Some(lang.as_str()) {
+                host::state_set("lang", Some(&lang));
+                apply();
+            }
+            post_accounts();
+            post_upcoming();
+            if let Some(focus) = host::state_get("focus") {
+                post(json!({ "type": "focus", "event": serde_json::from_str::<Value>(&focus).unwrap_or_default() }));
+            }
+            Ok(json!({}))
+        }
+        "focused" => {
+            host::state_set("focus", None);
+            Ok(json!({}))
+        }
+        "view" => {
+            if !m["save"].is_null() {
+                save("view", &m["save"]);
+            }
+            Ok(state::<Value>("view"))
+        }
+        "guide" => {
+            if !m["save"].is_null() {
+                save("guide", &m["save"]);
+            }
+            Ok(state::<Value>("guide"))
+        }
+        "events" => Ok(events(&m)),
+        "signin" => {
+            let id = text(&m["account"]);
+            let result = if id.is_empty() { host::open_account(None, "{}").map(|_| ()) } else { account(&id).and_then(|a| google::sign_in(&a)) };
+            post_accounts();
+            result.map(|_| json!({}))
+        }
+        "checks" => Ok(json!({ "checks": host::accounts().iter().map(|a| {
+            let (ok, v) = match google::check(a) { Ok(v) => (true, v), Err(v) => (false, v) };
+            json!({ "id": a.id, "email": email(a), "signed": signed_in(&a.id), "ok": ok, "result": serde_json::from_str::<Value>(&v).unwrap_or(Value::String(v)) })
+        }).collect::<Vec<_>>() })),
+        "settings" => host::open_account((!text(&m["account"]).is_empty()).then(|| text(&m["account"])).as_deref(), "{}").map(|_| json!({})),
+        _ => Err(format!("Unknown request {kind}.")),
+    };
+    if !rid.is_null() {
+        post(match answer {
+            Ok(data) => json!({ "type": "answer", "rid": rid, "data": data }),
+            Err(e) => json!({ "type": "answer", "rid": rid, "error": e }),
+        });
+    }
+}
+
+fn signed(id: &str) -> Result<(), String> {
+    let a = account(id)?;
+    google::exchange(&a)?;
+    let calendar = get(id, "/calendars/primary")?;
+    let actual = text(&calendar["id"]).to_lowercase();
+    if actual.contains('@') {
+        host::state_set(&format!("email:{id}"), Some(&actual));
+        if actual != email(&a) {
+            host::notify("Google Calendar", &format!("Signed in as {actual}, not {}: the page shows {actual}.", email(&a)));
+        }
+    }
+    Ok(())
+}
+
+impl Extension for Calendar {
+    fn on_event(name: String, _agent: Option<Agent>, data: String) {
+        let data: Value = serde_json::from_str(&data).unwrap_or_default();
+        match name.as_str() {
+            "started" => host::set_timer(10),
+            "timer" => {
+                host::set_timer(POLL);
+                poll();
+            }
+            "accounts.changed" => {
+                sync_accounts(None);
+                poll();
+            }
+            "account.form" => {
+                sync_accounts(data["account"].as_str());
+                poll();
+            }
+            "account.authorized" => {
+                let id = text(&data["account"]);
+                let result = match data["error"].as_str() {
+                    Some(e) => {
+                        host::state_set(&format!("pending:{id}"), None);
+                        Err(format!("The Google sign-in did not finish: {e}"))
+                    }
+                    None => signed(&id),
+                };
+                if let Err(e) = result {
+                    host::notify("Google Calendar", &e);
+                }
+                post_accounts();
+                poll();
+                post(json!({ "type": "changed" }));
+            }
+            "notification.clicked" => {
+                let focus = data["data"].clone();
+                save("focus", &focus);
+                post(json!({ "type": "focus", "event": focus }));
+            }
+            "panel.message" => panel(data["message"].clone()),
+            _ => {}
+        }
+    }
+
+    fn check_account(account: Account) -> Result<String, String> {
+        google::check(&account)
+    }
+}
+
+squadron_extension!(Calendar);

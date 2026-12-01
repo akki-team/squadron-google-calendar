@@ -1,0 +1,41 @@
+# Google Calendar
+
+A [Squadron](https://github.com/akki-team/squadron) extension that puts your Google Calendar next to your agents: your week, the next meeting, a reminder 5 minutes before, and Join in one click.
+
+## Set up
+
+Each company uses its own Google OAuth client, made once in its Google Cloud; everyone then adds their account with the client's ID and secret. The client of the Gmail extension works: turn on the Calendar API in its project and add the scope below.
+
+1. In [Google Auth Platform](https://console.cloud.google.com/auth/overview), Get started with Audience **Internal** (a personal Gmail address has no organization: **External**, then Audience › **Publish app**). In Data Access, add the scope `https://www.googleapis.com/auth/calendar.readonly`.
+2. Turn on the [Google Calendar API](https://console.cloud.google.com/apis/library/calendar-json.googleapis.com), then Clients › Create client › **Desktop app**, and keep its ID and secret.
+3. Settings › Extensions › Google Calendar › **Add an account**: your address, the client ID and the client secret. **Test the connection** checks that Google knows the client.
+4. Save: Google opens in your browser, then Allow.
+
+The Google Calendar page walks you through these steps. `calendar.readonly` only reads: the extension never changes your calendar.
+
+## Use
+
+- **Google Calendar** in the Extensions menu of the header opens the page: the week from Monday to Friday, or one day, with Today and ‹ ›. Pick one of your Google accounts, or all of them.
+- The **Next** strip shows the next meeting that has a video link (Google Meet, Zoom, Microsoft Teams), its countdown and **Join**, which opens the link in your browser.
+- Click a meeting: its time, Join, the link with a copy button, who comes and their answer, the description, and a link to Google Calendar.
+- A meeting that starts within 5 minutes, or is in progress, turns copper: in the strip, on its Join button and on its block, and as a row in the Overview.
+- The Extensions button shows the time of your next meeting today.
+- 5 minutes before a meeting with a video link, a system notification; a click opens the page on that meeting. **Remind me before a meeting** in Settings › Extensions › Google Calendar turns it off.
+
+Meetings you declined are left out. Only your primary calendar is shown.
+
+## What it asks Squadron for
+
+- HTTPS requests to `accounts.google.com` (the sign-in page), `oauth2.googleapis.com` (the tokens) and `www.googleapis.com` (the Calendar API).
+
+Nothing else: no program, no access to agents or projects. The Google tokens stay in the system keyring. Squadron adds them to the requests, and the extension never reads them.
+
+## Build
+
+```sh
+rustup target add wasm32-wasip2
+cargo build --release --target wasm32-wasip2
+cargo test
+```
+
+Then add this folder in Settings › Extensions › Add an extension › A folder on this computer.
