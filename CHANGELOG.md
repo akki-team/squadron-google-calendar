@@ -3,6 +3,7 @@
 ## 0.3.0 · 2026-12-02
 
 - **Calendars** finds a colleague by name in your company directory as you type. It needs the People API and the `directory.readonly` scope on your Google client, then a new sign-in.
+- People you add to **Calendars** are no longer kept: they go when you leave the page, and × removes them sooner.
 
 ## 0.2.0 · 2026-12-02
 

@@ -152,7 +152,7 @@ function addPerson(p) {
   S.sugg = []; S.suggMsg = ''; S.suggSignin = ''; searched = ''
   const input = document.querySelector('.addcal')
   if (input) input.value = ''
-  keepView(); load()
+  load()
   setTimeout(() => document.querySelector('.addcal')?.focus())
 }
 
@@ -409,7 +409,7 @@ function go(n) {
 }
 
 function keepView() {
-  ask('view', { save: { mode: S.mode, acc: S.acc, added: S.added, on: [...S.on] } }).catch(() => {})
+  ask('view', { save: { mode: S.mode, acc: S.acc } }).catch(() => {})
 }
 
 function wire(app) {
@@ -430,13 +430,13 @@ function wire(app) {
     e.stopPropagation()
     const k = o.dataset.cal
     if (S.on.has(k)) S.on.delete(k); else S.on.add(k)
-    keepView(); load()
+    load()
   })
   app.querySelectorAll('[data-unadd]').forEach((b) => b.onclick = (e) => {
     e.stopPropagation()
     const k = b.dataset.unadd
     S.added = S.added.filter((c) => ck(c) !== k); S.on.delete(k)
-    keepView(); load()
+    load()
   })
   app.querySelectorAll('.addcal').forEach((input) => {
     input.oninput = () => search(input.value.trim())
@@ -653,8 +653,6 @@ render()
 ask('view').then((v) => {
   if (v && v.mode) S.mode = v.mode === 'day' ? 'day' : 'week'
   if (v && v.acc) S.acc = v.acc
-  if (v && v.added) S.added = v.added
-  if (v && v.on) S.on = new Set(v.on)
 }).catch(() => {}).finally(() => squadron.send({ type: 'ready', lang }))
 ask('guide').then((g) => {
   if (!g || !g.start) return

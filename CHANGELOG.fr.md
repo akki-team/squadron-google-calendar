@@ -3,6 +3,7 @@
 ## 0.3.0 · 2026-12-02
 
 - **Agendas** trouve un collègue par son nom dans l'annuaire de l'entreprise, dès la saisie. Il faut l'API People et la permission `directory.readonly` sur votre client Google, puis une nouvelle connexion.
+- Les personnes ajoutées dans **Agendas** ne sont plus gardées : elles partent quand vous quittez la page, et × les retire avant.
 
 ## 0.2.0 · 2026-12-02
 
