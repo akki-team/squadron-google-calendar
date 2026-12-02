@@ -233,6 +233,7 @@ pub struct Person {
 #[serde(rename_all = "camelCase")]
 pub struct Event {
     pub account: String,
+    pub calendar: String,
     pub email: String,
     pub id: String,
     pub uid: String,
@@ -316,10 +317,36 @@ pub fn parse(v: &Value, account: &str, email: &str) -> Option<Event> {
     Some(event)
 }
 
+pub fn busy(v: &Value, account: &str, calendar: &str) -> Result<Vec<Event>, String> {
+    let c = &v["calendars"][calendar];
+    if let Some(reason) = c["errors"].as_array().and_then(|e| e.first()) {
+        return Err(text(&reason["reason"]));
+    }
+    Ok(c["busy"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|b| {
+            let (start, offset) = parse_time(&text(&b["start"]))?;
+            let (end, _) = parse_time(&text(&b["end"]))?;
+            Some(Event {
+                account: account.into(),
+                calendar: calendar.into(),
+                id: format!("busy-{start}"),
+                start,
+                end: end.max(start),
+                offset,
+                day: day(start + offset * MINUTE),
+                ..Event::default()
+            })
+        })
+        .collect())
+}
+
 pub fn merge(mut events: Vec<Event>) -> Vec<Event> {
     events.sort_by(|a, b| (!a.all_day, &a.day, a.start).cmp(&(!b.all_day, &b.day, b.start)));
     let mut seen = std::collections::HashSet::new();
-    events.retain(|e| e.uid.is_empty() || seen.insert((e.uid.clone(), e.start, e.day.clone())));
+    events.retain(|e| e.uid.is_empty() || seen.insert((e.calendar.clone(), e.uid.clone(), e.start, e.day.clone())));
     events
 }
 
@@ -460,6 +487,22 @@ mod tests {
             v[k] = x.clone();
         }
         v
+    }
+
+    #[test]
+    fn busy_blocks_and_unshared_calendar() {
+        let v = json!({ "calendars": { "marie@x.com": { "busy": [{ "start": "2026-12-01T10:00:00Z", "end": "2026-12-01T11:00:00Z" }] } } });
+        let list = busy(&v, "acc", "marie@x.com").unwrap();
+        assert_eq!((list.len(), list[0].start, list[0].calendar.as_str(), list[0].title.as_str()), (1, 1_796_119_200_000, "marie@x.com", ""));
+        let off = json!({ "calendars": { "bob@y.com": { "errors": [{ "domain": "global", "reason": "notFound" }], "busy": [] } } });
+        assert_eq!(busy(&off, "acc", "bob@y.com"), Err("notFound".into()));
+    }
+
+    #[test]
+    fn same_meeting_on_two_calendars_stays_twice() {
+        let mine = parse(&timed("Sync", "2026-12-01T11:00:00+01:00", "2026-12-01T11:30:00+01:00", json!({})), "acc", "me@x.com").unwrap();
+        let hers = Event { calendar: "marie@x.com".into(), ..mine.clone() };
+        assert_eq!(merge(vec![mine.clone(), hers, mine]).len(), 2);
     }
 
     #[test]

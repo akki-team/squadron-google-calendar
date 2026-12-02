@@ -34,7 +34,13 @@ const T = {
   needsSignIn: (who) => L(`${who} is not signed in.`, `${who} n'est pas connecté.`),
   pending: (who) => L(`Waiting for the sign-in of ${who} in your browser…`, `En attente de la connexion de ${who} dans votre navigateur…`),
   revoked: (who) => L(`Google revoked the access to ${who}: sign in again.`, `Google a révoqué l'accès à ${who} : reconnectez-vous.`),
-  failed: (who, e) => `${who}: ${e}`
+  failed: (who, e) => `${who}: ${e}`,
+  calendars: L('Calendars', 'Agendas'),
+  busy: L('Busy', 'Occupé'),
+  addPerson: L('Add someone: email address', "Ajouter quelqu'un : adresse e-mail"),
+  noCalendars: L('The calendars you follow in Google Calendar show here.', 'Les agendas que vous suivez dans Google Agenda apparaissent ici.'),
+  calendarOf: (n) => L(`${n}'s calendar`, `Agenda de ${n}`),
+  remove: L('Remove', 'Retirer')
 }
 
 const LOGO = '<svg viewBox="0 0 48 48"><rect x="13" y="13" width="22" height="22" fill="#fff"/><path fill="#1967d2" d="M4 13V8a4 4 0 0 1 4-4h5v9z"/><path fill="#4285f4" d="M13 4h22v9H13z"/><path fill="#fbbc04" d="M35 4h5a4 4 0 0 1 4 4v27h-9z"/><path fill="#ea4335" d="M35 44l9-9h-9z"/><path fill="#34a853" d="M13 35h22v9H13z"/><path fill="#188038" d="M4 35h9v9H8a4 4 0 0 1-4-4z"/><path fill="#4285f4" d="M4 13h9v22H4z"/><path fill="none" stroke="#4285f4" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" d="M16.4 19.6Q17.4 18 19.8 18q3.2 0 3.2 3t-3.6 3q4 0 4 3.2t-3.6 3.3q-2.8 0-3.6-1.9M27 20.6l3-2.6v12.5"/></svg>'
@@ -61,8 +67,14 @@ const tint = (s) => PALETTE[[...String(s)].reduce((h, c) => h + c.charCodeAt(0),
 const initials = (name) => (name || '?').replace(/[<>"]/g, '').split(/[\s.@_-]+/).filter(Boolean).map((w) => w[0]).join('').slice(0, 2).toUpperCase()
 const who = (p) => p.name || p.email
 const av = (p) => { const c = tint(p.email); return `<span class="av" title="${esc(who(p))}" style="background:${c}26;color:${c}">${esc(initials(who(p)))}</span>` }
-const title = (e) => e.title || T.noTitle
-const key = (e) => `${e.account}:${e.id}`
+const title = (e) => e.title || (mine(e) ? T.noTitle : T.busy)
+const mine = (e) => !e.calendar || e.calendar === 'primary'
+const key = (e) => `${e.account}:${e.id}` + (mine(e) ? '' : `|${e.calendar}`)
+const ck = (c) => `${c.account}|${c.id}`
+const entries = () => [...S.cals, ...S.added.filter((a) => !S.cals.some((c) => ck(c) === ck(a)))].filter((c) => !S.acc || c.account === S.acc)
+const calOf = (e) => entries().find((c) => c.account === e.account && c.id === e.calendar) || { id: e.calendar, name: e.calendar }
+const color = (c) => c.color || tint(c.id)
+const picked = () => [...S.on].map((k) => { const i = k.indexOf('|'); return { account: k.slice(0, i), id: k.slice(i + 1) } })
 
 const hm = (ms) => new Date(ms).toLocaleTimeString(lang, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
 const dayKey = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
@@ -83,7 +95,7 @@ function ask(type, payload = {}) {
   })
 }
 
-const S = { accounts: [], acc: '', mode: 'week', anchor: midnight(new Date()), events: [], errors: [], upcoming: [], loading: false, sel: null, accMenu: false, focus: null, scroll: true, ready: false, loaded: '' }
+const S = { accounts: [], acc: '', mode: 'week', anchor: midnight(new Date()), events: [], errors: [], upcoming: [], loading: false, sel: null, accMenu: false, calMenu: false, cals: [], added: [], on: new Set(), focus: null, scroll: true, ready: false, loaded: '' }
 const live = () => S.accounts.filter((a) => a.status === 'ok')
 
 squadron.on((msg) => {
@@ -101,7 +113,7 @@ squadron.on((msg) => {
     if (G.start) runChecks()
     if (S.acc && !live().some((a) => a.id === S.acc)) S.acc = ''
     render()
-    if (live().map((a) => a.id).join() !== before) load()
+    if (live().map((a) => a.id).join() !== before) { load(); loadCals() }
   }
   if (msg.type === 'upcoming') { S.upcoming = msg.events || []; load(true) }
   if (msg.type === 'changed') load(true)
@@ -114,15 +126,20 @@ function days() {
   return [0, 1, 2, 3, 4].map((i) => addDays(m, i))
 }
 
+function loadCals() {
+  if (!live().length) return
+  ask('calendars').then((d) => { S.cals = d.calendars || []; render() }).catch(() => {})
+}
+
 function load(quiet) {
   if (!live().length) { S.events = []; render(); return }
   const shown = days()
   const from = shown[0], to = addDays(shown[shown.length - 1], 1)
-  const range = `${S.acc}|${dayKey(from)}|${dayKey(to)}`
+  const range = `${S.acc}|${dayKey(from)}|${dayKey(to)}|${[...S.on].sort()}`
   if (!quiet || range !== S.loaded) { S.loading = true; render() }
-  ask('events', { account: S.acc, from: from.toISOString(), to: to.toISOString() })
+  ask('events', { account: S.acc, calendars: picked(), from: from.toISOString(), to: to.toISOString() })
     .then((d) => {
-      if (`${S.acc}|${dayKey(days()[0])}|${dayKey(addDays(days()[days().length - 1], 1))}` !== range) return
+      if (`${S.acc}|${dayKey(days()[0])}|${dayKey(addDays(days()[days().length - 1], 1))}|${[...S.on].sort()}` !== range) return
       S.events = d.events || []
       S.errors = d.errors || []
       S.loaded = range
@@ -149,7 +166,7 @@ function focusOn(f) {
 
 const nowMs = () => Date.now()
 const stateOf = (e, now) => e.allDay ? 'later' : e.end <= now ? 'past' : e.start <= now ? 'live' : e.start - now <= SOON ? 'soon' : 'later'
-const hot = (e, now) => !!e.join && !e.allDay && e.end > now && e.start - now <= SOON
+const hot = (e, now) => mine(e) && !!e.join && !e.allDay && e.end > now && e.start - now <= SOON
 const shownAcc = (list) => (S.acc ? list.filter((e) => e.account === S.acc) : list)
 
 function nextUp(now) {
@@ -197,9 +214,17 @@ function barView() {
   return `<div class="bar"><button class="sm" data-act="today">${T.today}</button><button class="flat sm" data-act="prev" title="${T.prev}">${IC.l}</button><button class="flat sm" data-act="next" title="${T.next}">${IC.r}</button>
     <span class="date">${esc(dateLabel())}</span><span class="grow"></span>
     <span class="seg"><button class="${S.mode === 'day' ? 'on' : ''}" data-mode="day">${T.day}</button><button class="${S.mode === 'week' ? 'on' : ''}" data-mode="week">${T.week}</button></span>
+    <button class="sm" data-act="calmenu">${T.calendars}${S.on.size ? ` · ${S.on.size}` : ''}</button>
     <span class="acct" data-act="accmenu"><span>${esc(label)}</span>${IC.down}</span>
     ${S.accMenu ? `<div class="menu">${accounts.length > 1 ? `<div class="o ${S.acc ? '' : 'on'}" data-acc="">${T.allAccounts}</div>` : ''}${accounts.map((a) => `<div class="o ${S.acc === a.id || accounts.length === 1 ? 'on' : ''}" data-acc="${esc(a.id)}">${esc(a.email)}</div>`).join('')}<hr><div class="o" data-act="add">${T.addAccount}</div></div>` : ''}
+    ${S.calMenu ? calMenu() : ''}
     ${S.loading ? '<div class="lbar"></div>' : ''}</div>`
+}
+
+function calMenu() {
+  const list = entries()
+  const rows = list.map((c) => `<div class="o" data-cal="${esc(ck(c))}"><span class="box ${S.on.has(ck(c)) ? 'on' : ''}">${S.on.has(ck(c)) ? CHECK : ''}</span><span class="dot" style="background:${esc(color(c))}"></span><span class="nm" title="${esc(c.id)}">${esc(c.name || c.id)}</span>${S.cals.some((x) => ck(x) === ck(c)) ? '' : `<button class="flat sm" data-unadd="${esc(ck(c))}" title="${T.remove}">${IC.x}</button>`}</div>`).join('')
+  return `<div class="menu cals">${rows || `<div class="hint">${T.noCalendars}</div>`}<hr><input class="addcal" type="email" placeholder="${esc(T.addPerson)}" spellcheck="false"></div>`
 }
 
 function lanes(list) {
@@ -240,9 +265,9 @@ function column(d, now) {
     const h = Math.max((Math.min(Math.max(e.end, e.start), stop) - x.a) / MIN * PH / 60, 0)
     const w = 100 / x.cols
     const st = stateOf(e, now)
-    const cls = ['ev', st === 'past' ? 'past' : '', hot(e, now) ? 'hot' : '', e.response === 'maybe' || e.response === 'none' ? 'maybe' : '', S.sel === key(e) ? 'sel' : ''].join(' ')
+    const cls = ['ev', mine(e) ? '' : 'oc', st === 'past' ? 'past' : '', hot(e, now) ? 'hot' : '', e.response === 'maybe' || e.response === 'none' ? 'maybe' : '', S.sel === key(e) ? 'sel' : ''].join(' ')
     const short = h <= 30
-    return `<div class="${cls}" data-ev="${esc(key(e))}" style="top:${top + 1}px;height:${Math.max(h - 2, 20)}px;left:calc(${x.col * w}% + 4px);width:calc(${w}% - ${x.col === x.cols - 1 ? 10 : 6}px)" title="${esc(title(e))}">
+    return `<div class="${cls}" data-ev="${esc(key(e))}" style="${mine(e) ? '' : `--c:${esc(color(calOf(e)))};`}top:${top + 1}px;height:${Math.max(h - 2, 20)}px;left:calc(${x.col * w}% + 4px);width:calc(${w}% - ${x.col === x.cols - 1 ? 10 : 6}px)" title="${esc(title(e))}">
       <div class="et">${esc(title(e))}${short ? ` <span class="em">${hm(e.start)}</span>` : ''}</div>${short ? '' : `<div class="em">${hm(e.start)} – ${hm(e.end)} ${e.join ? IC.cam : ''}</div>`}</div>`
   }).join('')
   const line = sameDay(d, new Date(now)) ? `<div class="now" style="top:${Y((now - start) / MIN) - 1}px"></div>` : ''
@@ -252,7 +277,7 @@ function column(d, now) {
 function allDayRow(shown, grid) {
   const per = shown.map((d) => S.events.filter((e) => e.allDay && e.day <= dayKey(d) && dayKey(d) < (e.endDay || e.day)))
   if (!per.some((l) => l.length)) return ''
-  return `<div class="alld" style="${grid}">${per.map((l) => `<div>${l.map((e) => `<span class="chip ${S.sel === key(e) ? 'sel' : ''}" data-ev="${esc(key(e))}" title="${esc(title(e))}">${esc(title(e))}</span>`).join('')}</div>`).join('')}</div>`
+  return `<div class="alld" style="${grid}">${per.map((l) => `<div>${l.map((e) =>  `<span class="chip ${mine(e) ? '' : 'oc'} ${S.sel === key(e) ? 'sel' : ''}" data-ev="${esc(key(e))}" ${mine(e) ? '' : `style="--c:${esc(color(calOf(e)))}"`} title="${esc(title(e))}">${esc(title(e))}</span>`).join('')}</div>`).join('')}</div>`
 }
 
 function popView(now) {
@@ -266,11 +291,12 @@ function popView(now) {
   const loc = e.location && e.location !== e.join ? `<div class="row2">${IC.pin}<span class="loc" title="${esc(e.location)}">${esc(e.location)}</span></div>` : ''
   return `<div class="pop"><div class="ph"><h2>${esc(title(e))}<span class="tm">${esc(when)}</span></h2>
     ${e.url ? `<a class="flat" href="${esc(googleUrl(e))}" target="_blank" rel="noopener" title="${T.openGoogle}">${IC.ext}</a>` : ''}<button class="flat sm" data-close title="${T.close}">${IC.x}</button></div>
+    ${mine(e) ? '' : `<div class="owner"><span class="dot" style="background:${esc(color(calOf(e)))}"></span>${esc(T.calendarOf(calOf(e).name || e.calendar))}</div>`}
     ${e.join ? `<div class="act">${joinBtn(e, now)}${countdown(e, now)}</div>` : ''}
     <div class="det">
       ${e.join ? `<div class="row2">${IC.cam}<span>${esc(e.provider)}</span><span class="lnk" title="${esc(e.join)}">${esc(shortLink)}</span><button class="flat sm" data-copy="${esc(e.join)}" title="${T.copy}">${IC.copy}</button></div>` : ''}
       ${loc}
-      ${people.length ? `<h3>${T.people(people.length)}</h3><div class="ppl">${people.map((p) => `<div class="p">${av(p)}<span class="nm">${esc(who(p))}</span>${p.me ? `<small>· ${T.you}</small>` : ''}${p.organizer ? `<small>· ${T.organizer}</small>` : ''}<span class="rs ${p.response}">${T.rs[p.response] || ''}</span></div>`).join('')}</div>` : ''}
+      ${people.length ? `<h3>${T.people(people.length)}</h3><div class="ppl">${people.map((p) => `<div class="p">${av(p)}<span class="nm">${esc(who(p))}</span>${p.me && mine(e) ? `<small>· ${T.you}</small>` : ''}${p.organizer ? `<small>· ${T.organizer}</small>` : ''}<span class="rs ${p.response}">${T.rs[p.response] || ''}</span></div>`).join('')}</div>` : ''}
       ${e.description ? `<div class="desc">${esc(e.description)}</div>` : ''}
     </div></div>`
 }
@@ -332,7 +358,11 @@ function render() {
   }
   const grid = app.querySelector('.grid')
   const top = grid ? grid.scrollTop : null
+  const typed = app.querySelector('.addcal')
+  const keep = typed && { v: typed.value, f: document.activeElement === typed }
   app.innerHTML = `${banners()}${calendarView()}`
+  const input = keep && app.querySelector('.addcal')
+  if (input) { input.value = keep.v; if (keep.f) input.focus() }
   const g = app.querySelector('.grid')
   if (S.scroll && !S.loading && S.loaded) { g.scrollTop = Math.max(0, Y(scrollTarget() * 60) - 6); S.scroll = false } else if (top != null) g.scrollTop = top
   wire(app)
@@ -347,7 +377,7 @@ function go(n) {
 }
 
 function keepView() {
-  ask('view', { save: { mode: S.mode, acc: S.acc } }).catch(() => {})
+  ask('view', { save: { mode: S.mode, acc: S.acc, added: S.added, on: [...S.on] } }).catch(() => {})
 }
 
 function wire(app) {
@@ -358,11 +388,39 @@ function wire(app) {
     if (act === 'today') { S.anchor = midnight(new Date()); S.sel = null; S.scroll = true; load() }
     if (act === 'prev') go(-1)
     if (act === 'next') go(1)
-    if (act === 'accmenu') { S.accMenu = !S.accMenu; render() }
+    if (act === 'accmenu') { S.accMenu = !S.accMenu; S.calMenu = false; render() }
+    if (act === 'calmenu') { S.calMenu = !S.calMenu; S.accMenu = false; render(); if (S.calMenu) { loadCals(); app.querySelector('.addcal')?.focus() } }
     if (act === 'add') { S.accMenu = false; render(); ask('signin', { account: '' }).catch((err) => { G.err = err.message; render() }) }
   })
   app.querySelectorAll('[data-mode]').forEach((b) => b.onclick = () => { if (S.mode === b.dataset.mode) return; S.mode = b.dataset.mode; S.sel = null; S.scroll = true; keepView(); load() })
   app.querySelectorAll('[data-acc]').forEach((o) => o.onclick = (e) => { e.stopPropagation(); S.accMenu = false; S.acc = live().length > 1 ? o.dataset.acc : ''; S.sel = null; keepView(); load() })
+  app.querySelectorAll('[data-cal]').forEach((o) => o.onclick = (e) => {
+    e.stopPropagation()
+    const k = o.dataset.cal
+    if (S.on.has(k)) S.on.delete(k); else S.on.add(k)
+    keepView(); load()
+  })
+  app.querySelectorAll('[data-unadd]').forEach((b) => b.onclick = (e) => {
+    e.stopPropagation()
+    const k = b.dataset.unadd
+    S.added = S.added.filter((c) => ck(c) !== k); S.on.delete(k)
+    keepView(); load()
+  })
+  app.querySelectorAll('.addcal').forEach((input) => input.onkeydown = (e) => {
+    if (e.key !== 'Enter') return
+    const id = input.value.trim().toLowerCase()
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(id)) { input.classList.add('bad'); return }
+    const domain = id.split('@')[1]
+    const accounts = live().filter((a) => !S.acc || a.id === S.acc)
+    const a = accounts.find((x) => x.email.toLowerCase().endsWith(`@${domain}`)) || accounts[0]
+    if (!a) return
+    const c = { account: a.id, id, name: id }
+    if (!entries().some((x) => ck(x) === ck(c))) S.added = [...S.added, c]
+    S.on.add(ck(c))
+    input.value = ''
+    keepView(); load()
+    setTimeout(() => document.querySelector('.addcal')?.focus())
+  })
   app.querySelectorAll('[data-ev]').forEach((el) => el.onclick = (e) => { e.stopPropagation(); S.sel = S.sel === el.dataset.ev ? null : el.dataset.ev; render() })
   app.querySelectorAll('[data-focus]').forEach((el) => el.onclick = (e) => {
     e.stopPropagation()
@@ -380,10 +438,10 @@ function wire(app) {
 
 document.addEventListener('click', (e) => {
   if (e.target.closest('a, .pop, .menu')) return
-  if (S.accMenu || S.sel) { S.accMenu = false; S.sel = null; render() }
+  if (S.accMenu || S.calMenu || S.sel) { S.accMenu = false; S.calMenu = false; S.sel = null; render() }
 })
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && (S.sel || S.accMenu)) { S.sel = null; S.accMenu = false; render() }
+  if (e.key === 'Escape' && (S.sel || S.accMenu || S.calMenu)) { S.sel = null; S.accMenu = false; S.calMenu = false; render() }
 })
 window.addEventListener('resize', () => placePop(document.getElementById('app')))
 
@@ -557,6 +615,8 @@ render()
 ask('view').then((v) => {
   if (v && v.mode) S.mode = v.mode === 'day' ? 'day' : 'week'
   if (v && v.acc) S.acc = v.acc
+  if (v && v.added) S.added = v.added
+  if (v && v.on) S.on = new Set(v.on)
 }).catch(() => {}).finally(() => squadron.send({ type: 'ready', lang }))
 ask('guide').then((g) => {
   if (!g || !g.start) return

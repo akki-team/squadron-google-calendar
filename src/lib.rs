@@ -119,21 +119,32 @@ fn sync_accounts(saved: Option<&str>) {
     post_accounts();
 }
 
-fn fetch(a: &Account, from: &str, to: &str) -> Result<Vec<Event>, String> {
-    let page = get(
-        &a.id,
-        &format!(
-            "/calendars/primary/events?singleEvents=true&orderBy=startTime&maxResults=250&timeMin={}&timeMax={}",
-            enc(from),
-            enc(to)
-        ),
-    )?;
+fn fetch(a: &Account, calendar: &str, from: &str, to: &str) -> Result<Vec<Event>, String> {
+    let path = format!(
+        "/calendars/{}/events?singleEvents=true&orderBy=startTime&maxResults=250&timeMin={}&timeMax={}",
+        enc(calendar),
+        enc(from),
+        enc(to)
+    );
+    let answer = google::send(&a.id, "GET", &path, None)?;
+    if calendar != "primary" && matches!(answer.status, 403 | 404) {
+        let body = json!({ "timeMin": from, "timeMax": to, "items": [{ "id": calendar }] });
+        let free = google::call(&a.id, "POST", "/freeBusy", Some(body))?;
+        return cal::busy(&free, &a.id, calendar).map_err(|_| {
+            if fr() { format!("{calendar} ne partage pas son agenda avec vous.") } else { format!("{calendar} does not share their calendar with you.") }
+        });
+    }
+    if !(200..300).contains(&answer.status) {
+        return Err(google::api_error(answer.status, &answer.body));
+    }
+    let page: Value = serde_json::from_str(&answer.body).map_err(|e| e.to_string())?;
     let address = me(a);
     Ok(page["items"]
         .as_array()
         .into_iter()
         .flatten()
         .filter_map(|v| cal::parse(v, &a.id, &address))
+        .map(|e| Event { calendar: calendar.into(), ..e })
         .collect())
 }
 
@@ -142,12 +153,29 @@ fn events(m: &Value) -> Value {
     let wanted = text(&m["account"]);
     let (mut all, mut errors) = (Vec::new(), Vec::new());
     for a in live().into_iter().filter(|a| wanted.is_empty() || a.id == wanted) {
-        match fetch(&a, &from, &to) {
-            Ok(list) => all.extend(list),
-            Err(e) => errors.push(json!({ "account": me(&a), "error": e })),
+        let others = m["calendars"].as_array().into_iter().flatten().filter(|c| text(&c["account"]) == a.id).map(|c| text(&c["id"]));
+        for calendar in std::iter::once("primary".to_string()).chain(others) {
+            match fetch(&a, &calendar, &from, &to) {
+                Ok(list) => all.extend(list),
+                Err(e) => errors.push(json!({ "account": if calendar == "primary" { me(&a) } else { calendar }, "error": e })),
+            }
         }
     }
     json!({ "events": cal::merge(all), "errors": errors })
+}
+
+fn calendars() -> Value {
+    let mut list = Vec::new();
+    for a in live() {
+        match get(&a.id, "/users/me/calendarList?minAccessRole=freeBusyReader&maxResults=250") {
+            Ok(page) => list.extend(page["items"].as_array().into_iter().flatten().filter(|c| c["primary"] != true).map(|c| {
+                let name = text(&c["summaryOverride"]);
+                json!({ "account": a.id, "id": c["id"], "name": if name.is_empty() { c["summary"].clone() } else { Value::String(name) }, "color": c["backgroundColor"] })
+            })),
+            Err(e) => host::log(&format!("google-calendar: {}: {e}", me(&a))),
+        }
+    }
+    json!({ "calendars": list })
 }
 
 fn upcoming() -> Vec<Event> {
@@ -163,7 +191,7 @@ fn poll() {
     let (from, to) = (cal::iso(at), cal::iso(at + AHEAD));
     let mut all = Vec::new();
     for a in live() {
-        match fetch(&a, &from, &to) {
+        match fetch(&a, "primary", &from, &to) {
             Ok(list) => all.extend(list),
             Err(e) => host::log(&format!("google-calendar: {}: {e}", me(&a))),
         }
@@ -244,6 +272,7 @@ fn panel(m: Value) {
             Ok(state::<Value>("guide"))
         }
         "events" => Ok(events(&m)),
+        "calendars" => Ok(calendars()),
         "signin" => {
             let id = text(&m["account"]);
             let result = if id.is_empty() { host::open_account(None, "{}").map(|_| ()) } else { account(&id).and_then(|a| google::sign_in(&a)) };
