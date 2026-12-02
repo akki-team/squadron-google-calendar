@@ -145,7 +145,7 @@ function load(quiet) {
       S.loaded = range
       if (S.focus) {
         const f = S.focus
-        const hit = S.events.find((e) => e.account === f.account && e.id === f.id) || S.events.find((e) => e.id === f.id)
+        const hit = S.events.find((e) => mine(e) && e.account === f.account && e.id === f.id) || S.events.find((e) => mine(e) && e.id === f.id)
         if (hit) S.sel = key(hit)
         S.focus = null
         squadron.send({ type: 'focused' })
@@ -307,7 +307,7 @@ function calendarView() {
   const grid = `grid-template-columns:repeat(${shown.length},1fr)`
   const today = new Date(now)
   const hours = Array.from({ length: 25 }, (_, h) => `<div class="hr" style="top:${Y(h * 60)}px"></div>${h < 24 ? `<div class="hl" style="top:${Y(h * 60)}px">${String(h).padStart(2, '0')}:00</div>` : ''}`).join('')
-  const errors = S.errors.map((e) => `<div class="err-row"><span class="grow">${esc(e.account ? T.failed(e.account, e.error) : e.error).replace(/https:\/\/[^\s<]+/g, (u) => `<a href="${u}" target="_blank">${u}</a>`)}</span><button class="flat" data-gopen>${T.setup}</button></div>`).join('')
+  const errors = S.errors.map((e) => `<div class="err-row"><span class="grow">${esc(e.account ? T.failed(e.account, e.error) : e.error).replace(/https:\/\/[^\s<]+/g, (u) => `<a href="${u}" target="_blank">${u}</a>`)}</span>${picked().some((c) => c.id === e.account) ? '' : `<button class="flat" data-gopen>${T.setup}</button>`}</div>`).join('')
   return `<div class="ext">${barView()}${stripView(now)}${errors}
     <div class="heads" style="${grid}">${shown.map((d) => `<div class="${sameDay(d, today) ? 'today' : ''}">${esc(d.toLocaleDateString(lang, { weekday: 'short' }))}<b>${d.getDate()}</b></div>`).join('')}</div>
     ${allDayRow(shown, grid)}

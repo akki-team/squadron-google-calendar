@@ -131,7 +131,7 @@ fn fetch(a: &Account, calendar: &str, from: &str, to: &str) -> Result<Vec<Event>
         let body = json!({ "timeMin": from, "timeMax": to, "items": [{ "id": calendar }] });
         let free = google::call(&a.id, "POST", "/freeBusy", Some(body))?;
         return cal::busy(&free, &a.id, calendar).map_err(|_| {
-            if fr() { format!("{calendar} ne partage pas son agenda avec vous.") } else { format!("{calendar} does not share their calendar with you.") }
+            if fr() { "Cet agenda n'est pas partagé avec vous.".to_string() } else { "This calendar is not shared with you.".to_string() }
         });
     }
     if !(200..300).contains(&answer.status) {
