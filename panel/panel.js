@@ -281,7 +281,7 @@ function calendarView() {
   const grid = `grid-template-columns:repeat(${shown.length},1fr)`
   const today = new Date(now)
   const hours = Array.from({ length: 25 }, (_, h) => `<div class="hr" style="top:${Y(h * 60)}px"></div>${h < 24 ? `<div class="hl" style="top:${Y(h * 60)}px">${String(h).padStart(2, '0')}:00</div>` : ''}`).join('')
-  const errors = S.errors.map((e) => `<div class="err-row">${esc(e.account ? T.failed(e.account, e.error) : e.error)}</div>`).join('')
+  const errors = S.errors.map((e) => `<div class="err-row"><span class="grow">${esc(e.account ? T.failed(e.account, e.error) : e.error).replace(/https:\/\/[^\s<]+/g, (u) => `<a href="${u}" target="_blank">${u}</a>`)}</span><button class="flat" data-gopen>${T.setup}</button></div>`).join('')
   return `<div class="ext">${barView()}${stripView(now)}${errors}
     <div class="heads" style="${grid}">${shown.map((d) => `<div class="${sameDay(d, today) ? 'today' : ''}">${esc(d.toLocaleDateString(lang, { weekday: 'short' }))}<b>${d.getDate()}</b></div>`).join('')}</div>
     ${allDayRow(shown, grid)}
@@ -324,7 +324,7 @@ function placePop(app) {
 function render() {
   const app = document.getElementById('app')
   if (!S.ready) { app.innerHTML = ''; return }
-  if (!live().length || G.start) {
+  if (!live().length || G.start || G.open) {
     app.innerHTML = `${G.start ? '' : banners()}<div class="guide">${guideView()}</div>`
     wire(app)
     wireGuide(app)
@@ -351,6 +351,7 @@ function keepView() {
 }
 
 function wire(app) {
+  app.querySelectorAll('[data-gopen]').forEach((b) => b.onclick = () => { G.open = true; render() })
   app.querySelectorAll('[data-act]').forEach((b) => b.onclick = (e) => {
     e.stopPropagation()
     const act = b.dataset.act
@@ -403,7 +404,7 @@ function fallbackCopy(text) {
 
 const SCOPES = ['https://www.googleapis.com/auth/calendar.readonly']
 const txt = (v) => (v && typeof v === 'object' ? v[lang] || v.en || '' : v || '')
-const G = { start: null, kind: 'work', step: 0, done: new Set(), checks: null, checking: false }
+const G = { open: false, start: null, kind: 'work', step: 0, done: new Set(), checks: null, checking: false }
 const gval = (v) => `<span class="val">${esc(v)}<button class="cp" data-copy="${esc(v)}">${L('Copy', 'Copier')}</button></span>`
 const b = (s) => `<b>${s}</b>`
 const colon = fr ? ' : ' : ': '
@@ -508,7 +509,7 @@ function guideView() {
   const railed = G.start === 'make' || G.start === 'gmail'
   const top = `<div class="gtop">${LOGO}<h4>${T.setup}</h4><small>${railed ? L(`Step ${G.step + 1} of ${all.length}`, `Étape ${G.step + 1} sur ${all.length}`) : G.start === 'have' ? L('With an existing client', 'Avec un client existant') : ''}</small><span class="grow"></span>
     ${G.start === 'make' ? `<div class="seg"><button class="${G.kind === 'work' ? 'on' : ''}" data-gkind="work">${L('Work address', 'Adresse pro')}</button><button class="${G.kind === 'perso' ? 'on' : ''}" data-gkind="perso">${L('Personal Gmail', 'Gmail perso')}</button></div>` : ''}
-    ${G.start && !win ? `<button data-gback>${IC.back}${L('Back', 'Retour')}</button>` : ''}</div>`
+    ${(G.start || G.open) && !win ? `<button data-gback>${IC.back}${L('Back', 'Retour')}</button>` : ''}</div>`
   if (win) return `${top}<div class="gb"><div class="gmain center"><div class="gin">${win}</div></div></div>`
   if (!G.start) {
     return `${top}<div class="gb"><div class="gmain center"><div class="gin">${LOGO}<h5>${L('Your meetings next to your agents', 'Vos réunions à côté de vos agents')}</h5>
@@ -537,10 +538,10 @@ function wireGuide(app) {
   app.querySelectorAll('[data-gstart]').forEach((el) => el.onclick = () => { G.start = el.dataset.gstart; G.step = 0; render(); if (G.start === 'have') runChecks() })
   app.querySelectorAll('[data-gkind]').forEach((el) => el.onclick = () => { G.kind = el.dataset.gkind; render() })
   app.querySelectorAll('[data-gstep]').forEach((el) => el.onclick = () => { if (G.start !== 'gmail') G.start = 'make'; G.step = +el.dataset.gstep; render(); if (steps()[G.step].add) runChecks() })
-  app.querySelectorAll('[data-gback]').forEach((el) => el.onclick = () => { G.start = null; render() })
+  app.querySelectorAll('[data-gback]').forEach((el) => el.onclick = () => { if (G.start) G.start = null; else G.open = false; render() })
   app.querySelectorAll('[data-gprev]').forEach((el) => el.onclick = () => { G.step--; render() })
   app.querySelectorAll('[data-gnext]').forEach((el) => el.onclick = () => { G.done.add(steps()[G.step].t); G.step++; render(); if (steps()[G.step].add) runChecks() })
-  app.querySelectorAll('[data-gdone]').forEach((el) => el.onclick = () => { G.start = null; G.checks = null; S.scroll = true; render(); load() })
+  app.querySelectorAll('[data-gdone]').forEach((el) => el.onclick = () => { G.start = null; G.open = false; G.checks = null; S.scroll = true; render(); load() })
   app.querySelectorAll('[data-gcheck]').forEach((el) => el.onclick = () => runChecks())
   app.querySelectorAll('[data-gstart],[data-gkind],[data-gstep],[data-gback],[data-gprev],[data-gnext],[data-gdone]').forEach((el) => el.addEventListener('click', keepGuide))
 }

@@ -1,5 +1,9 @@
 # Journal des modifications
 
+## 0.1.1 · 2026-12-02
+
+- Quand l'API Google Calendar est désactivée, la page et le test du compte donnent le lien de Google pour l'activer, et la page ouvre le guide de configuration depuis l'erreur.
+
 ## 0.1.0 · 2026-12-01
 
 - Première version : la page Google Agenda dans le menu Extensions, votre semaine du lundi au vendredi ou un jour, pour un compte Google ou tous.

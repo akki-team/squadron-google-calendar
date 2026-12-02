@@ -194,7 +194,10 @@ pub fn api_error(status: u16, body: &str) -> String {
         .unwrap_or_default();
     match status {
         403 if message.contains("has not been used") || message.contains("disabled") => {
-            "The Google Calendar API is off in your Google Cloud project: turn it on (step 2 of the setup guide in the Google Calendar page).".into()
+            match message.split_whitespace().find(|w| w.starts_with("https://")) {
+                Some(url) => format!("The Google Calendar API is off in your Google Cloud project. Turn it on: {url}"),
+                None => "The Google Calendar API is off in your Google Cloud project: turn it on (setup guide in the Google Calendar page).".into(),
+            }
         }
         403 if message.contains("insufficient") || message.contains("scope") => {
             "Google did not give access to your calendar: add the calendar.readonly scope to the OAuth client, then sign in again.".into()
@@ -308,6 +311,15 @@ pub fn check(account: &Account) -> Result<String, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn api_off_gives_googles_enable_link() {
+        let body = r#"{"error":{"message":"Google Calendar API has not been used in project 42 before or it is disabled. Enable it by visiting https://console.developers.google.com/apis/api/calendar-json.googleapis.com/overview?project=42 then retry."}}"#;
+        assert_eq!(
+            api_error(403, body),
+            "The Google Calendar API is off in your Google Cloud project. Turn it on: https://console.developers.google.com/apis/api/calendar-json.googleapis.com/overview?project=42"
+        );
+    }
 
     #[test]
     fn enc_escapes_reserved_characters() {
