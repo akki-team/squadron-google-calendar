@@ -1,6 +1,6 @@
 {
   "id": "google-calendar",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "api": 1,
   "squadron": ">=0.72.0",
   "name": { "en": "Google Calendar", "fr": "Google Agenda" },
@@ -12,7 +12,7 @@
   "logo": "logo.svg",
   "wasm": "target/wasm32-wasip2/release/google_calendar.wasm",
   "permissions": {
-    "network": ["accounts.google.com", "oauth2.googleapis.com", "www.googleapis.com"]
+    "network": ["accounts.google.com", "oauth2.googleapis.com", "www.googleapis.com", "people.googleapis.com"]
   },
   "contributes": {
     "items": [
@@ -45,10 +45,10 @@
           "label": { "en": "OAuth client secret", "fr": "Secret du client OAuth" },
           "kind": "secret",
           "hint": {
-            "en": "No client yet? The Google Calendar page walks you through it, in about 10 minutes. The Gmail extension's client works too, once the Calendar API is on.",
-            "fr": "Pas encore de client ? La page Google Agenda vous guide, en 10 minutes environ. Le client de l'extension Gmail fonctionne aussi, une fois l'API Calendar activée."
+            "en": "No client yet? The Google Calendar page walks you through it, in about 10 minutes. The Gmail extension's client works too, once the Calendar and People APIs are on.",
+            "fr": "Pas encore de client ? La page Google Agenda vous guide, en 10 minutes environ. Le client de l'extension Gmail fonctionne aussi, une fois les API Calendar et People activées."
           },
-          "copy": ["https://www.googleapis.com/auth/calendar.readonly"]
+          "copy": ["https://www.googleapis.com/auth/calendar.readonly,https://www.googleapis.com/auth/directory.readonly"]
         },
         { "id": "code", "label": { "en": "Sign-in", "fr": "Connexion" }, "kind": "captured" },
         { "id": "refresh-token", "label": { "en": "Google access", "fr": "Accès Google" }, "kind": "captured" },

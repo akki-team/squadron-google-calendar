@@ -1,5 +1,10 @@
 # Journal des modifications
 
+## 0.3.0 · 2026-12-02
+
+- **Agendas** trouve un collègue par son nom dans l'annuaire de l'entreprise, dès la saisie. Il faut l'API People et la permission `directory.readonly` sur votre client Google, puis une nouvelle connexion.
+- Les personnes ajoutées dans **Agendas** ne sont plus gardées : elles partent quand vous quittez la page, et × les retire avant.
+
 ## 0.2.0 · 2026-12-02
 
 - **Agendas**, dans la barre, affiche l'agenda d'autres personnes à côté du vôtre, chacun dans sa couleur : les agendas que vous suivez dans Google Agenda, ou toute personne ajoutée par son adresse e-mail. Un agenda partagé en disponibilités seules affiche des créneaux **Occupé**.
