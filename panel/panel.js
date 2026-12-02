@@ -37,10 +37,11 @@ const T = {
   failed: (who, e) => `${who}: ${e}`,
   calendars: L('Calendars', 'Agendas'),
   busy: L('Busy', 'Occupé'),
-  addPerson: L('Add someone: email address', "Ajouter quelqu'un : adresse e-mail"),
   noCalendars: L('The calendars you follow in Google Calendar show here.', 'Les agendas que vous suivez dans Google Agenda apparaissent ici.'),
   calendarOf: (n) => L(`${n}'s calendar`, `Agenda de ${n}`),
-  remove: L('Remove', 'Retirer')
+  remove: L('Remove', 'Retirer'),
+  searchPerson: L('Add someone: name or email', "Ajouter quelqu'un : nom ou adresse"),
+  noOne: L('No one in the directory. Type the full address and press Enter.', "Personne dans l'annuaire. Tapez l'adresse complète puis Entrée.")
 }
 
 const LOGO = '<svg viewBox="0 0 48 48"><rect x="13" y="13" width="22" height="22" fill="#fff"/><path fill="#1967d2" d="M4 13V8a4 4 0 0 1 4-4h5v9z"/><path fill="#4285f4" d="M13 4h22v9H13z"/><path fill="#fbbc04" d="M35 4h5a4 4 0 0 1 4 4v27h-9z"/><path fill="#ea4335" d="M35 44l9-9h-9z"/><path fill="#34a853" d="M13 35h22v9H13z"/><path fill="#188038" d="M4 35h9v9H8a4 4 0 0 1-4-4z"/><path fill="#4285f4" d="M4 13h9v22H4z"/><path fill="none" stroke="#4285f4" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" d="M16.4 19.6Q17.4 18 19.8 18q3.2 0 3.2 3t-3.6 3q4 0 4 3.2t-3.6 3.3q-2.8 0-3.6-1.9M27 20.6l3-2.6v12.5"/></svg>'
@@ -62,6 +63,8 @@ const SOON = 5 * MIN
 const PH = 40
 const TOP = 10
 
+const LINK = /https:\/\/[^\s<]+/g
+const linked = (u) => `<a href="${u}" target="_blank">${u}</a>`
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 const tint = (s) => PALETTE[[...String(s)].reduce((h, c) => h + c.charCodeAt(0), 0) % PALETTE.length]
 const initials = (name) => (name || '?').replace(/[<>"]/g, '').split(/[\s.@_-]+/).filter(Boolean).map((w) => w[0]).join('').slice(0, 2).toUpperCase()
@@ -95,7 +98,7 @@ function ask(type, payload = {}) {
   })
 }
 
-const S = { accounts: [], acc: '', mode: 'week', anchor: midnight(new Date()), events: [], errors: [], upcoming: [], loading: false, sel: null, accMenu: false, calMenu: false, cals: [], added: [], on: new Set(), focus: null, scroll: true, ready: false, loaded: '' }
+const S = { accounts: [], acc: '', mode: 'week', anchor: midnight(new Date()), events: [], errors: [], upcoming: [], loading: false, sel: null, accMenu: false, calMenu: false, sugg: [], suggIdx: 0, suggMsg: '', suggSignin: '', cals: [], added: [], on: new Set(), focus: null, scroll: true, ready: false, loaded: '' }
 const live = () => S.accounts.filter((a) => a.status === 'ok')
 
 squadron.on((msg) => {
@@ -124,6 +127,33 @@ function days() {
   if (S.mode === 'day') return [S.anchor]
   const m = monday(S.anchor)
   return [0, 1, 2, 3, 4].map((i) => addDays(m, i))
+}
+
+let searchTimer = 0
+let searched = ''
+function search(q) {
+  clearTimeout(searchTimer)
+  searched = q
+  if (q.length < 2) { S.sugg = []; S.suggMsg = ''; S.suggSignin = ''; render(); return }
+  searchTimer = setTimeout(() => ask('people', { query: q, account: S.acc }).then((d) => {
+    if (searched !== q) return
+    S.sugg = (d.people || []).filter((p) => !entries().some((c) => c.account === p.account && c.id === p.email))
+    S.suggIdx = 0
+    S.suggMsg = S.sugg.length ? '' : d.error || T.noOne
+    S.suggSignin = d.signin || ''
+    render()
+  }).catch(() => {}), 250)
+}
+
+function addPerson(p) {
+  const c = { account: p.account, id: p.email, name: p.name || p.email }
+  if (!entries().some((x) => ck(x) === ck(c))) S.added = [...S.added, c]
+  S.on.add(ck(c))
+  S.sugg = []; S.suggMsg = ''; S.suggSignin = ''; searched = ''
+  const input = document.querySelector('.addcal')
+  if (input) input.value = ''
+  keepView(); load()
+  setTimeout(() => document.querySelector('.addcal')?.focus())
 }
 
 function loadCals() {
@@ -224,7 +254,9 @@ function barView() {
 function calMenu() {
   const list = entries()
   const rows = list.map((c) => `<div class="o" data-cal="${esc(ck(c))}"><span class="box ${S.on.has(ck(c)) ? 'on' : ''}">${S.on.has(ck(c)) ? CHECK : ''}</span><span class="dot" style="background:${esc(color(c))}"></span><span class="nm" title="${esc(c.id)}">${esc(c.name || c.id)}</span>${S.cals.some((x) => ck(x) === ck(c)) ? '' : `<button class="flat sm" data-unadd="${esc(ck(c))}" title="${T.remove}">${IC.x}</button>`}</div>`).join('')
-  return `<div class="menu cals">${rows || `<div class="hint">${T.noCalendars}</div>`}<hr><input class="addcal" type="email" placeholder="${esc(T.addPerson)}" spellcheck="false"></div>`
+  const sugg = S.sugg.map((p, i) => `<div class="o sg ${i === S.suggIdx ? 'act' : ''}" data-pick="${i}">${av(p)}<span class="nm">${esc(p.name || p.email)}<small>${esc(p.email)}</small></span></div>`).join('')
+  const msg = S.suggMsg ? `<div class="hint">${esc(S.suggMsg).replace(LINK, linked)}${S.suggSignin ? ` <button class="sm" data-signin="${esc(S.suggSignin)}">${T.signInAgain}</button>` : ''}</div>` : ''
+  return `<div class="menu cals">${rows || `<div class="hint">${T.noCalendars}</div>`}<hr><input class="addcal" placeholder="${esc(T.searchPerson)}" spellcheck="false" autocomplete="off">${sugg}${msg}</div>`
 }
 
 function lanes(list) {
@@ -307,7 +339,7 @@ function calendarView() {
   const grid = `grid-template-columns:repeat(${shown.length},1fr)`
   const today = new Date(now)
   const hours = Array.from({ length: 25 }, (_, h) => `<div class="hr" style="top:${Y(h * 60)}px"></div>${h < 24 ? `<div class="hl" style="top:${Y(h * 60)}px">${String(h).padStart(2, '0')}:00</div>` : ''}`).join('')
-  const errors = S.errors.map((e) => `<div class="err-row"><span class="grow">${esc(e.account ? T.failed(e.account, e.error) : e.error).replace(/https:\/\/[^\s<]+/g, (u) => `<a href="${u}" target="_blank">${u}</a>`)}</span>${picked().some((c) => c.id === e.account) ? '' : `<button class="flat" data-gopen>${T.setup}</button>`}</div>`).join('')
+  const errors = S.errors.map((e) => `<div class="err-row"><span class="grow">${esc(e.account ? T.failed(e.account, e.error) : e.error).replace(LINK, linked)}</span>${picked().some((c) => c.id === e.account) ? '' : `<button class="flat" data-gopen>${T.setup}</button>`}</div>`).join('')
   return `<div class="ext">${barView()}${stripView(now)}${errors}
     <div class="heads" style="${grid}">${shown.map((d) => `<div class="${sameDay(d, today) ? 'today' : ''}">${esc(d.toLocaleDateString(lang, { weekday: 'short' }))}<b>${d.getDate()}</b></div>`).join('')}</div>
     ${allDayRow(shown, grid)}
@@ -406,21 +438,26 @@ function wire(app) {
     S.added = S.added.filter((c) => ck(c) !== k); S.on.delete(k)
     keepView(); load()
   })
-  app.querySelectorAll('.addcal').forEach((input) => input.onkeydown = (e) => {
-    if (e.key !== 'Enter') return
-    const id = input.value.trim().toLowerCase()
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(id)) { input.classList.add('bad'); return }
-    const domain = id.split('@')[1]
-    const accounts = live().filter((a) => !S.acc || a.id === S.acc)
-    const a = accounts.find((x) => x.email.toLowerCase().endsWith(`@${domain}`)) || accounts[0]
-    if (!a) return
-    const c = { account: a.id, id, name: id }
-    if (!entries().some((x) => ck(x) === ck(c))) S.added = [...S.added, c]
-    S.on.add(ck(c))
-    input.value = ''
-    keepView(); load()
-    setTimeout(() => document.querySelector('.addcal')?.focus())
+  app.querySelectorAll('.addcal').forEach((input) => {
+    input.oninput = () => search(input.value.trim())
+    input.onkeydown = (e) => {
+      if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && S.sugg.length) {
+        e.preventDefault()
+        S.suggIdx = (S.suggIdx + (e.key === 'ArrowDown' ? 1 : -1) + S.sugg.length) % S.sugg.length
+        render()
+        return
+      }
+      if (e.key !== 'Enter') return
+      if (S.sugg.length) { addPerson(S.sugg[S.suggIdx]); return }
+      const id = input.value.trim().toLowerCase()
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(id)) { input.classList.add('bad'); return }
+      const domain = id.split('@')[1]
+      const accounts = live().filter((a) => !S.acc || a.id === S.acc)
+      const a = accounts.find((x) => x.email.toLowerCase().endsWith(`@${domain}`)) || accounts[0]
+      if (a) addPerson({ account: a.id, email: id, name: id })
+    }
   })
+  app.querySelectorAll('[data-pick]').forEach((o) => o.onclick = (e) => { e.stopPropagation(); addPerson(S.sugg[+o.dataset.pick]) })
   app.querySelectorAll('[data-ev]').forEach((el) => el.onclick = (e) => { e.stopPropagation(); S.sel = S.sel === el.dataset.ev ? null : el.dataset.ev; render() })
   app.querySelectorAll('[data-focus]').forEach((el) => el.onclick = (e) => {
     e.stopPropagation()
@@ -460,7 +497,7 @@ function fallbackCopy(text) {
   return ok
 }
 
-const SCOPES = ['https://www.googleapis.com/auth/calendar.readonly']
+const SCOPES = ['https://www.googleapis.com/auth/calendar.readonly', 'https://www.googleapis.com/auth/directory.readonly']
 const txt = (v) => (v && typeof v === 'object' ? v[lang] || v.en || '' : v || '')
 const G = { open: false, start: null, kind: 'work', step: 0, done: new Set(), checks: null, checking: false }
 const gval = (v) => `<span class="val">${esc(v)}<button class="cp" data-copy="${esc(v)}">${L('Copy', 'Copier')}</button></span>`
@@ -469,10 +506,11 @@ const colon = fr ? ' : ' : ': '
 
 function steps() {
   const work = G.kind === 'work'
-  const api = { t: L('Turn on the Google Calendar API', "Activer l'API Google Calendar"), s: '30 s', why: L('Without it, Google answers “Google Calendar API has not been used in this project”.', 'Sans elle, Google répond « Google Calendar API has not been used in this project ».'),
+  const api = { t: L('Turn on the Calendar and People APIs', 'Activer les API Calendar et People'), s: '30 s', why: L('Without it, Google answers “Google Calendar API has not been used in this project”.', 'Sans elle, Google répond « Google Calendar API has not been used in this project ».'),
     url: 'https://console.cloud.google.com/apis/library/calendar-json.googleapis.com',
-    do: [L(`Check the project at the top left: the one that holds your client.`, `Vérifiez le projet en haut à gauche : celui qui contient votre client.`), L(`Click ${b('Enable')}. The page then shows ${b('API Enabled')}.`, `Cliquez ${b('Enable')}. La page affiche alors ${b('API Enabled')}.`)] }
-  const scope = { t: L('Allow read access to your calendar', "Autoriser la lecture de l'agenda"), s: '1 min', why: L('The one permission the extension asks: read your events. It never changes your calendar.', "La seule permission que demande l'extension : lire vos événements. Elle ne modifie jamais votre agenda."),
+    do: [L(`Check the project at the top left: the one that holds your client.`, `Vérifiez le projet en haut à gauche : celui qui contient votre client.`), L(`Click ${b('Enable')}. The page then shows ${b('API Enabled')}.`, `Cliquez ${b('Enable')}. La page affiche alors ${b('API Enabled')}.`),
+      L(`Same for the <a href="https://console.cloud.google.com/apis/library/people.googleapis.com" target="_blank">People API</a>: it finds a colleague by name in ${b('Calendars')}.`, `Pareil pour l'<a href="https://console.cloud.google.com/apis/library/people.googleapis.com" target="_blank">API People</a> : elle trouve un collègue par son nom dans ${b('Agendas')}.`)] }
+  const scope = { t: L('Allow read access to your calendar', "Autoriser la lecture de l'agenda"), s: '1 min', why: L('Two read-only permissions: your events, and your company directory to find a colleague. The extension never changes anything.', "Deux permissions en lecture seule : vos événements, et l'annuaire de l'entreprise pour trouver un collègue. L'extension ne modifie rien."),
     url: 'https://console.cloud.google.com/auth/scopes',
     do: [L(`Click ${b('Add or remove scopes')}.`, `Cliquez ${b('Add or remove scopes')}.`), L(`At the bottom, in ${b('Manually add scopes')}, paste ${gval(SCOPES.join(','))}`, `En bas, dans ${b('Manually add scopes')}, collez ${gval(SCOPES.join(','))}`),
       L(`Click ${b('Add to table')}, then ${b('Update')}.`, `Cliquez ${b('Add to table')}, puis ${b('Update')}.`), L(`Back on the page, click ${b('Save')}.`, `De retour sur la page, cliquez ${b('Save')}.`)] }
@@ -572,12 +610,12 @@ function guideView() {
   if (!G.start) {
     return `${top}<div class="gb"><div class="gmain center"><div class="gin">${LOGO}<h5>${L('Your meetings next to your agents', 'Vos réunions à côté de vos agents')}</h5>
       <p class="why">${L('Google Calendar signs Squadron in with a Google client of your own, read only. Your events go from Google to this computer only.', "Google Agenda connecte Squadron avec un client Google à vous, en lecture seule. Vos événements vont de Google à cet ordinateur, et nulle part ailleurs.")}</p>
-      <div class="pick"><div class="card" data-gstart="gmail"><h6>${L('I set up the Gmail extension', "J'ai configuré l'extension Gmail")}</h6><p>${L('Same client: turn on the Calendar API and add one scope.', 'Même client : activez l’API Calendar et ajoutez une permission.')}</p><em>${L('About 3 minutes', 'Environ 3 minutes')}</em></div>
+      <div class="pick"><div class="card" data-gstart="gmail"><h6>${L('I set up the Gmail extension', "J'ai configuré l'extension Gmail")}</h6><p>${L('Same client: turn on two APIs and add two scopes.', 'Même client : activez deux API et ajoutez deux permissions.')}</p><em>${L('About 3 minutes', 'Environ 3 minutes')}</em></div>
       <div class="card" data-gstart="have"><h6>${L('Someone gave me a client ID and secret', "On m'a donné un ID et un secret de client")}</h6><p>${L("A colleague already made your company's client.", 'Un collègue a déjà créé le client de votre entreprise.')}</p><em>${L('1 minute · one step', '1 minute · une étape')}</em></div>
       <div class="card" data-gstart="make"><h6>${L('Make the Google client', 'Créer le client Google')}</h6><p>${L('The first person of the company, or a personal Gmail.', "La première personne de l'entreprise, ou un Gmail perso.")}</p><em>${L('About 10 minutes', 'Environ 10 minutes')}</em></div></div></div></div></div>`
   }
   if (G.start === 'have') {
-    return `${top}<div class="gb"><div class="gmain"><div class="gin"><div class="kick">${L('About 1 minute', 'Environ 1 minute')}</div><h5>${all[all.length - 1].t}</h5><p class="why">${L('Ask the colleague who made the client for its ID and secret, through your password manager rather than by mail. Its Google Cloud project needs the Google Calendar API turned on and the calendar.readonly scope.', "Demandez l'ID et le secret au collègue qui a créé le client, par votre gestionnaire de mots de passe plutôt que par mail. Son projet Google Cloud doit avoir l'API Google Calendar activée et la permission calendar.readonly.")}</p>${addView()}</div></div></div>`
+    return `${top}<div class="gb"><div class="gmain"><div class="gin"><div class="kick">${L('About 1 minute', 'Environ 1 minute')}</div><h5>${all[all.length - 1].t}</h5><p class="why">${L('Ask the colleague who made the client for its ID and secret, through your password manager rather than by mail. Its Google Cloud project needs the Calendar and People APIs turned on, and the calendar.readonly and directory.readonly scopes.', "Demandez l'ID et le secret au collègue qui a créé le client, par votre gestionnaire de mots de passe plutôt que par mail. Son projet Google Cloud doit avoir les API Calendar et People activées, et les permissions calendar.readonly et directory.readonly.")}</p>${addView()}</div></div></div>`
   }
   const rail = all.map((x, i) => `<div class="rs ${i === G.step ? 'on' : ''} ${G.done.has(x.t) ? 'done' : ''}" data-gstep="${i}"><span class="n">${G.done.has(x.t) ? '✓' : i + 1}</span><span>${esc(x.t)}<small>${x.s}</small></span></div>`).join('')
     + (G.start === 'make' ? `<div class="share">${L(`${b('Colleagues')} skip to the last step: give them the client ID and secret, through a password manager.`, `${b('Vos collègues')} passent directement à la dernière étape : donnez-leur l'ID et le secret du client, par un gestionnaire de mots de passe.`)}</div>` : '')

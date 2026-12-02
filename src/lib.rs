@@ -164,6 +164,35 @@ fn events(m: &Value) -> Value {
     json!({ "events": cal::merge(all), "errors": errors })
 }
 
+fn people(m: &Value) -> Value {
+    let query = text(&m["query"]);
+    let wanted = text(&m["account"]);
+    let (mut found, mut error, mut signin) = (Vec::<Value>::new(), String::new(), String::new());
+    for a in live().into_iter().filter(|a| wanted.is_empty() || a.id == wanted) {
+        let path = format!(
+            "https://people.googleapis.com/v1/people:searchDirectoryPeople?query={}&readMask=names,emailAddresses&sources=DIRECTORY_SOURCE_TYPE_DOMAIN_PROFILE&pageSize=8",
+            enc(&query)
+        );
+        match google::send(&a.id, "GET", &path, None) {
+            Ok(r) if (200..300).contains(&r.status) => {
+                let v: Value = serde_json::from_str(&r.body).unwrap_or_default();
+                for p in cal::directory(&v) {
+                    if !found.iter().any(|f| f["email"] == p["email"]) {
+                        found.push(json!({ "account": a.id, "name": p["name"], "email": p["email"] }));
+                    }
+                }
+            }
+            Ok(r) if r.status == 403 && r.body.contains("insufficient") => {
+                signin = a.id.clone();
+                error = if fr() { format!("Reconnectez {} pour chercher dans l'annuaire.", me(&a)) } else { format!("Sign {} in again to search the directory.", me(&a)) };
+            }
+            Ok(r) => error = google::api_error(r.status, &r.body),
+            Err(e) => error = e,
+        }
+    }
+    json!({ "people": found, "error": if found.is_empty() { error } else { String::new() }, "signin": signin })
+}
+
 fn calendars() -> Value {
     let mut list = Vec::new();
     for a in live() {
@@ -273,6 +302,7 @@ fn panel(m: Value) {
         }
         "events" => Ok(events(&m)),
         "calendars" => Ok(calendars()),
+        "people" => Ok(people(&m)),
         "signin" => {
             let id = text(&m["account"]);
             let result = if id.is_empty() { host::open_account(None, "{}").map(|_| ()) } else { account(&id).and_then(|a| google::sign_in(&a)) };

@@ -6,7 +6,7 @@ use squadron_extension_api::{Account, Request, Response, host};
 use std::collections::hash_map::RandomState;
 use std::hash::BuildHasher;
 
-pub const SCOPE: &str = "https://www.googleapis.com/auth/calendar.readonly";
+pub const SCOPE: &str = "https://www.googleapis.com/auth/calendar.readonly https://www.googleapis.com/auth/directory.readonly";
 const API: &str = "https://www.googleapis.com/calendar/v3";
 const TOKEN: &str = "https://oauth2.googleapis.com/token";
 
@@ -194,9 +194,10 @@ pub fn api_error(status: u16, body: &str) -> String {
         .unwrap_or_default();
     match status {
         403 if message.contains("has not been used") || message.contains("disabled") => {
+            let api = if message.starts_with("People API") { "People API" } else { "Google Calendar API" };
             match message.split_whitespace().find(|w| w.starts_with("https://")) {
-                Some(url) => format!("The Google Calendar API is off in your Google Cloud project. Turn it on: {url}"),
-                None => "The Google Calendar API is off in your Google Cloud project: turn it on (setup guide in the Google Calendar page).".into(),
+                Some(url) => format!("The {api} is off in your Google Cloud project. Turn it on: {url}"),
+                None => format!("The {api} is off in your Google Cloud project: turn it on (setup guide in the Google Calendar page)."),
             }
         }
         403 if message.contains("insufficient") || message.contains("scope") => {

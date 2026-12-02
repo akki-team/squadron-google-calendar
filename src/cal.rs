@@ -343,6 +343,18 @@ pub fn busy(v: &Value, account: &str, calendar: &str) -> Result<Vec<Event>, Stri
         .collect())
 }
 
+pub fn directory(v: &Value) -> Vec<Value> {
+    v["people"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|p| {
+            let email = text(&p["emailAddresses"][0]["value"]).to_lowercase();
+            (!email.is_empty()).then(|| serde_json::json!({ "name": text(&p["names"][0]["displayName"]), "email": email }))
+        })
+        .collect()
+}
+
 pub fn merge(mut events: Vec<Event>) -> Vec<Event> {
     events.sort_by(|a, b| (!a.all_day, &a.day, a.start).cmp(&(!b.all_day, &b.day, b.start)));
     let mut seen = std::collections::HashSet::new();
@@ -487,6 +499,16 @@ mod tests {
             v[k] = x.clone();
         }
         v
+    }
+
+    #[test]
+    fn directory_people_with_an_address() {
+        let v = json!({ "people": [
+            { "names": [{ "displayName": "Marie Dupont" }], "emailAddresses": [{ "value": "Marie@X.com" }] },
+            { "names": [{ "displayName": "Meeting room" }] }
+        ] });
+        assert_eq!(directory(&v), vec![json!({ "name": "Marie Dupont", "email": "marie@x.com" })]);
+        assert!(directory(&json!({})).is_empty());
     }
 
     #[test]
