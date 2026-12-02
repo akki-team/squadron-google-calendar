@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.0 · 2026-12-02
+
+- **Calendars** in the toolbar shows other people's calendars next to yours, each in its own colour: the calendars you follow in Google Calendar, or anyone you add by email address. A calendar shared as free/busy only shows **Busy** blocks.
+- When the Google Calendar API is off, the page and the account check give Google's link to turn it on, and the page opens the setup guide from the error.
+
 ## 0.1.0 · 2026-12-01
 
 - First version: the Google Calendar page in the Extensions menu, your week from Monday to Friday or one day, for one Google account or all of them.

@@ -16,6 +16,7 @@ The Google Calendar page walks you through these steps. `calendar.readonly` only
 ## Use
 
 - **Google Calendar** in the Extensions menu of the header opens the page: the week from Monday to Friday, or one day, with Today and ‹ ›. Pick one of your Google accounts, or all of them.
+- **Calendars** shows a colleague's calendar next to yours, each in its own colour: the calendars you follow in Google Calendar, or anyone you add by email address. When their calendar shares only free/busy, their meetings show as **Busy**. Reminders, the badge and the Next strip stay on your own calendar.
 - The **Next** strip shows the next meeting that has a video link (Google Meet, Zoom, Microsoft Teams), its countdown and **Join**, which opens the link in your browser.
 - Click a meeting: its time, Join, the link with a copy button, who comes and their answer, the description, and a link to Google Calendar.
 - A meeting that starts within 5 minutes, or is in progress, turns copper: in the strip, on its Join button and on its block, and as a row in the Overview.
