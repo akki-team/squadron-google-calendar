@@ -9,6 +9,10 @@ const T = {
   prev: L('Previous', 'Précédent'),
   next: L('Next', 'Suivant'),
   nextUp: L('Next', 'Prochaine'),
+  ignore: L('Ignore', 'Ignorer'),
+  ignoreAll: L('Ignore completely', 'Ignorer complètement'),
+  ignoreHint: L('The reminder comes back when the meeting starts.', 'Le rappel revient au début de la réunion.'),
+  ignoreAllHint: L('No more reminders for this meeting.', 'Plus aucun rappel pour cette réunion.'),
   noNext: L('No meeting with a video link in the next 7 days.', 'Aucune réunion avec un lien visio dans les 7 prochains jours.'),
   allAccounts: L('All accounts', 'Tous les comptes'),
   addAccount: L('+ Add an account…', '+ Ajouter un compte…'),
@@ -98,7 +102,7 @@ function ask(type, payload = {}) {
   })
 }
 
-const S = { accounts: [], acc: '', mode: 'week', anchor: midnight(new Date()), events: [], errors: [], upcoming: [], loading: false, sel: null, accMenu: false, calMenu: false, sugg: [], suggIdx: 0, suggMsg: '', suggSignin: '', cals: [], added: [], on: new Set(), focus: null, scroll: true, ready: false, loaded: '' }
+const S = { accounts: [], acc: '', mode: 'week', anchor: midnight(new Date()), events: [], errors: [], upcoming: [], loading: false, sel: null, accMenu: false, calMenu: false, sugg: [], suggIdx: 0, suggMsg: '', suggSignin: '', cals: [], added: [], on: new Set(), alert: null, focus: null, scroll: true, ready: false, loaded: '' }
 const live = () => S.accounts.filter((a) => a.status === 'ok')
 
 squadron.on((msg) => {
@@ -118,7 +122,7 @@ squadron.on((msg) => {
     render()
     if (live().map((a) => a.id).join() !== before) { load(); loadCals() }
   }
-  if (msg.type === 'upcoming') { S.upcoming = msg.events || []; load(true) }
+  if (msg.type === 'upcoming') { S.upcoming = msg.events || []; S.alert = msg.alert || null; load(true) }
   if (msg.type === 'changed') load(true)
   if (msg.type === 'focus' && msg.event && msg.event.id) focusOn(msg.event)
 })
@@ -197,6 +201,7 @@ function focusOn(f) {
 const nowMs = () => Date.now()
 const stateOf = (e, now) => e.allDay ? 'later' : e.end <= now ? 'past' : e.start <= now ? 'live' : e.start - now <= SOON ? 'soon' : 'later'
 const hot = (e, now) => mine(e) && !!e.join && !e.allDay && e.end > now && e.start - now <= SOON
+const isAlert = (e) => !!S.alert && e.account === S.alert.account && e.id === S.alert.id && e.start === S.alert.start
 const shownAcc = (list) => (S.acc ? list.filter((e) => e.account === S.acc) : list)
 
 function nextUp(now) {
@@ -219,13 +224,15 @@ function avatars(e, n = 4) {
   return `<span class="avs">${ps.slice(0, n).map(av).join('')}${ps.length > n ? `<span class="more">+${ps.length - n}</span>` : ''}</span>`
 }
 
-const joinBtn = (e, now, sm) => e.join ? `<a class="join ${hot(e, now) ? 'hot' : ''} ${sm ? 'sm' : ''}" href="${esc(e.join)}" target="_blank" rel="noopener">${IC.cam}${T.join}</a>` : ''
+const joinBtn = (e, now, sm) => e.join ? `<a class="join ${hot(e, now) ? 'hot' : ''} ${sm ? 'sm' : ''}" ${isAlert(e) ? 'data-alert' : ''} href="${esc(e.join)}" target="_blank" rel="noopener">${IC.cam}${T.join}</a>` : ''
 const googleUrl = (e) => e.url ? `${e.url}${e.url.includes('?') ? '&' : '?'}authuser=${encodeURIComponent(e.email)}` : ''
 
+const ignoreBtns = () => `<button class="flat sm" data-dismiss title="${S.alert.phase === 'soon' ? T.ignoreHint : T.ignoreAllHint}">${T.ignore}</button>${S.alert.phase === 'soon' ? `<button class="flat sm" data-dismiss="all" title="${T.ignoreAllHint}">${T.ignoreAll}</button>` : ''}`
+
 function stripView(now) {
-  const e = nextUp(now)
+  const e = S.upcoming.find(isAlert) || nextUp(now)
   if (!e) return `<div class="strip"><span class="dim">${T.noNext}</span></div>`
-  return `<div class="strip ${hot(e, now) ? 'hot' : ''}"><span class="dim">${T.nextUp}</span><b data-focus="${esc(key(e))}" data-start="${e.start}">${esc(title(e))}</b><span class="mono dim">${hm(e.start)} – ${hm(e.end)}</span>${countdown(e, now)}${avatars(e)}<span class="grow"></span>${joinBtn(e, now, true)}</div>`
+  return `<div class="strip ${hot(e, now) ? 'hot' : ''}"><span class="dim">${T.nextUp}</span><b data-focus="${esc(key(e))}" data-start="${e.start}">${esc(title(e))}</b><span class="mono dim">${hm(e.start)} – ${hm(e.end)}</span>${countdown(e, now)}${avatars(e)}<span class="grow"></span>${isAlert(e) ? ignoreBtns() : ''}${joinBtn(e, now, true)}</div>`
 }
 
 function dateLabel() {
@@ -464,6 +471,8 @@ function wire(app) {
     const [account, ...id] = el.dataset.focus.split(':')
     focusOn({ account, id: id.join(':'), start: +el.dataset.start })
   })
+  app.querySelectorAll('[data-dismiss]').forEach((b) => b.onclick = (e) => { e.stopPropagation(); ask('dismiss', { all: b.dataset.dismiss === 'all' }) })
+  app.querySelectorAll('a.join[data-alert]').forEach((a) => a.addEventListener('click', () => ask('dismiss', { all: true })))
   app.querySelectorAll('[data-close]').forEach((b) => b.onclick = (e) => { e.stopPropagation(); S.sel = null; render() })
   app.querySelectorAll('[data-copy]').forEach((el) => el.onclick = (e) => {
     e.stopPropagation()
