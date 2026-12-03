@@ -223,10 +223,14 @@ fn post_upcoming() {
     post(json!({ "type": "upcoming", "events": list, "now": at, "alert": alert }));
 }
 
-fn dismiss(all: bool) {
+fn dismiss(all: bool, only: Option<&Value>) {
     let at = now_ms();
     let mut d = dismissed(at);
-    let hit = cal::alert(&upcoming(), at, &d).map(|(e, p)| (cal::key(e), e.end, p));
+    let list: Vec<Event> = upcoming()
+        .into_iter()
+        .filter(|e| only.is_none_or(|o| o["account"] == e.account && o["id"] == e.id && o["start"] == e.start))
+        .collect();
+    let hit = cal::alert(&list, at, &d).map(|(e, p)| (cal::key(e), e.end, p));
     if let Some((key, end, p)) = hit {
         for p in if all { vec!["soon", "now"] } else { vec![p] } {
             d.insert(format!("{key}|{p}"), end);
@@ -341,7 +345,7 @@ fn panel(m: Value) {
             Ok(json!({}))
         }
         "dismiss" => {
-            dismiss(m["all"].as_bool() == Some(true));
+            dismiss(m["all"].as_bool() == Some(true), None);
             Ok(json!({}))
         }
         "focused" => {
@@ -436,6 +440,8 @@ impl Extension for Calendar {
                 save("focus", &focus);
                 post(json!({ "type": "focus", "event": focus }));
             }
+            "banner.closed" => dismiss(false, Some(&data["data"])),
+            "banner.action" if data["action"] == "join" => dismiss(true, Some(&data["data"])),
             "panel.message" => panel(data["message"].clone()),
             _ => {}
         }

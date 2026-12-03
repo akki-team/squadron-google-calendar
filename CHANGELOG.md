@@ -3,6 +3,7 @@
 ## 0.4.0 · 2026-12-03
 
 - 5 minutes before a meeting with a video link, a banner under Squadron's header shows it with **Join** and **Google Calendar**, until 10 minutes after its start. The system notification stays for those who turn the banners off. Needs Squadron 0.77.
+- **Dismiss** on the banner works like **Ignore** in the Next strip, and **Join** like **Ignore completely**.
 
 ## 0.3.1 · 2026-12-03
 
