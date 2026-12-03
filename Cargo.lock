@@ -88,7 +88,7 @@ dependencies = [
 
 [[package]]
 name = "google-calendar"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "base64",
  "serde",
@@ -261,8 +261,8 @@ dependencies = [
 
 [[package]]
 name = "squadron_extension_api"
-version = "1.22.0"
-source = "git+https://github.com/akki-team/squadron-extensions#87e3103ae54a245f89b058d5bac81f6280bddf2c"
+version = "1.27.0"
+source = "git+https://github.com/akki-team/squadron-extensions#9449e712cc15f3ebf009421ddf8a86af01e74496"
 dependencies = [
  "serde",
  "serde_json",

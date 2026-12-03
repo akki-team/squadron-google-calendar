@@ -267,6 +267,7 @@ fn remind() {
     let mut sent: BTreeMap<String, i64> = state("reminded");
     sent.retain(|_, end| *end > at);
     if option("remind") {
+        let mut banner = true;
         let off = dismissed(at);
         for (e, p) in upcoming().iter().filter_map(|e| cal::phase(e, at).map(|p| (e, p))).filter(|(e, p)| *p == "soon" || at - e.start < SOON) {
             let key = format!("{}|{p}", cal::key(e));
@@ -283,13 +284,43 @@ fn remind() {
                 (_, false) => format!("{title} is starting"),
             };
             let body = format!("{} – {} · {}", cal::local(e, e.start), cal::local(e, e.end), e.provider);
-            let data = json!({ "account": e.account, "id": e.id, "start": e.start }).to_string();
-            if let Err(err) = host::notify_page(&cal::cut(&head, 120), &body, ITEM, Some(&data)) {
+            let data = json!({ "account": e.account, "id": e.id, "start": e.start });
+            if banner {
+                banner = false;
+                match host::set_banner(Some(&banner_of(e, title, &body, &data).to_string())) {
+                    Ok(()) => continue,
+                    Err(err) if err != "banners are off" => host::log(&format!("google-calendar: {err}")),
+                    Err(_) => {}
+                }
+            }
+            if let Err(err) = host::notify_page(&cal::cut(&head, 120), &body, ITEM, Some(&data.to_string())) {
                 host::log(&format!("google-calendar: {err}"));
             }
         }
     }
     save("reminded", &sent);
+}
+
+fn banner_of(e: &Event, title: &str, detail: &str, data: &Value) -> Value {
+    let links = [
+        ("join", json!({ "en": "Join", "fr": "Rejoindre" }), &e.join),
+        ("open", json!({ "en": "Google Calendar", "fr": "Google Agenda" }), &e.url),
+    ];
+    let actions: Vec<Value> = links
+        .into_iter()
+        .filter(|(_, _, url)| url.starts_with("https://"))
+        .map(|(id, label, url)| json!({ "id": id, "label": label, "url": url }))
+        .collect();
+    json!({
+        "text": cal::cut(title, 80),
+        "detail": cal::cut(detail, 120),
+        "tone": "urgent",
+        "at": e.start / 1000,
+        "expires": (e.start + 10 * MINUTE).min(e.end) / 1000,
+        "actions": actions,
+        "close": { "en": "Dismiss", "fr": "Ignorer" },
+        "data": data,
+    })
 }
 
 fn panel(m: Value) {
@@ -416,3 +447,24 @@ impl Extension for Calendar {
 }
 
 squadron_extension!(Calendar);
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn banner_keeps_https_links_and_expires_by_the_end() {
+        let e = Event {
+            start: 600_000,
+            end: 900_000,
+            join: "https://meet.google.com/abc".into(),
+            url: "http://calendar".into(),
+            ..Event::default()
+        };
+        let b = banner_of(&e, "Review", "10:00", &json!({}));
+        assert_eq!(b["at"], 600);
+        assert_eq!(b["expires"], 900);
+        assert_eq!(b["actions"].as_array().unwrap().len(), 1);
+        assert_eq!(b["actions"][0]["id"], "join");
+    }
+}
