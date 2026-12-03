@@ -1,6 +1,6 @@
 {
   "id": "google-calendar",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "api": 1,
   "squadron": ">=0.72.0",
   "name": { "en": "Google Calendar", "fr": "Google Agenda" },
