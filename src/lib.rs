@@ -234,7 +234,6 @@ fn poll() {
 fn apply() {
     let list = upcoming();
     let at = now_ms();
-    host::set_badge(ITEM, cal::badge(&list, at).as_deref());
     let waiting = cal::next(&list, at).filter(|e| cal::waits(e, at));
     let detail = waiting.map(|e| cal::waiting_detail(e, at, fr()));
     let _ = host::set_waiting(ITEM, u32::from(waiting.is_some()), detail.as_deref(), None);

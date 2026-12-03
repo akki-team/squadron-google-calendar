@@ -1,5 +1,9 @@
 # Journal des modifications
 
+## 0.3.1 · 2026-12-03
+
+- Le bouton du bandeau n'affiche plus l'heure de votre prochaine réunion : Squadron lisait 09:30 comme un compteur de 9.
+
 ## 0.3.0 · 2026-12-02
 
 - **Agendas** trouve un collègue par son nom dans l'annuaire de l'entreprise, dès la saisie. Il faut l'API People et la permission `directory.readonly` sur votre client Google, puis une nouvelle connexion.

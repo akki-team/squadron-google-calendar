@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.1 · 2026-12-03
+
+- The header button no longer shows the time of your next meeting: Squadron read 09:30 as a count of 9.
+
 ## 0.3.0 · 2026-12-02
 
 - **Calendars** finds a colleague by name in your company directory as you type. It needs the People API and the `directory.readonly` scope on your Google client, then a new sign-in.

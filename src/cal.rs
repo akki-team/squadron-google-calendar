@@ -393,11 +393,6 @@ pub fn waiting_detail(e: &Event, now: i64, fr: bool) -> String {
     format!("{}{suffix}", cut(title, 60 - suffix.chars().count()))
 }
 
-pub fn badge(events: &[Event], now: i64) -> Option<String> {
-    let e = next(events, now)?;
-    (e.day == day(now + e.offset * MINUTE)).then(|| local(e, e.start))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -549,7 +544,7 @@ mod tests {
     }
 
     #[test]
-    fn next_waiting_and_badge() {
+    fn next_and_waiting() {
         let now = parse_time("2026-12-01T10:57:00+01:00").unwrap().0;
         let events = merge(vec![
             parse(&timed("Standup", "2026-12-01T09:30:00+01:00", "2026-12-01T09:45:00+01:00", json!({ "hangoutLink": "https://meet.google.com/a" })), "a", "").unwrap(),
@@ -564,8 +559,6 @@ mod tests {
         assert_eq!(waiting_detail(n, now, false), "Sprint review — Squadron in 3 min");
         assert_eq!(waiting_detail(n, now + 8 * MINUTE, true), "Sprint review — Squadron · a commencé à 11:00");
         assert!(!waits(n, now - 10 * MINUTE));
-        assert_eq!(badge(&events, now).as_deref(), Some("11:00"));
-        assert_eq!(badge(&events, now + 24 * 60 * MINUTE), None);
         let long = Event { title: "x".repeat(80), ..n.clone() };
         assert!(waiting_detail(&long, now, true).chars().count() <= 60);
     }
