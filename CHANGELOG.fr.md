@@ -2,7 +2,7 @@
 
 ## 0.3.1 · 2026-12-03
 
-- Le bouton du bandeau affiche **1** au lieu de l'heure de votre prochaine réunion, que Squadron lisait comme un compteur de 9 : 5 minutes avant une réunion, puis à son début, avec une notification à chaque fois. Le menu **Ignorer** de la bande Prochaine : **Ignorer** l'enlève jusqu'au début, **Ignorer complètement** pour toute la réunion, et Rejoindre aussi.
+- Le bouton du bandeau affiche **1** au lieu de l'heure de votre prochaine réunion, que Squadron lisait comme un compteur de 9 : 5 minutes avant une réunion, puis à son début, avec une notification à chaque fois. **Ignorer** dans la bande Prochaine l'enlève jusqu'au début, **Ignorer complètement** pour toute la réunion depuis son ▾, et Rejoindre aussi.
 
 ## 0.3.0 · 2026-12-02
 

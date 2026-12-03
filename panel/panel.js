@@ -228,7 +228,7 @@ const joinBtn = (e, now, sm) => e.join ? `<a class="join ${hot(e, now) ? 'hot' :
 const googleUrl = (e) => e.url ? `${e.url}${e.url.includes('?') ? '&' : '?'}authuser=${encodeURIComponent(e.email)}` : ''
 
 const ignoreBtns = () => S.alert.phase !== 'soon' ? `<button class="flat sm" data-dismiss title="${T.ignoreAllHint}">${T.ignore}</button>`
-  : `<span class="ign"><button class="flat sm" data-act="ignmenu">${T.ignore}${IC.down}</button>${S.ignMenu ? `<div class="menu"><div class="o" data-dismiss><span class="nm">${T.ignore}<small>${T.ignoreHint}</small></span></div><div class="o" data-dismiss="all"><span class="nm">${T.ignoreAll}<small>${T.ignoreAllHint}</small></span></div></div>` : ''}</span>`
+  : `<span class="ign"><button class="flat sm" data-dismiss title="${T.ignoreHint}">${T.ignore}</button><button class="flat sm caret ${S.ignMenu ? 'on' : ''}" data-act="ignmenu" title="${T.ignoreAll}">${IC.down}</button>${S.ignMenu ? `<div class="menu"><div class="o" data-dismiss="all"><span class="nm">${T.ignoreAll}<small>${T.ignoreAllHint}</small></span></div></div>` : ''}</span>`
 
 function stripView(now) {
   const e = S.upcoming.find(isAlert) || nextUp(now)
