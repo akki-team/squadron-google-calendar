@@ -21,7 +21,7 @@ The Google Calendar page walks you through these steps. Both scopes only read: `
 - Click a meeting: its time, Join, the link with a copy button, who comes and their answer, the description, and a link to Google Calendar.
 - A meeting that starts within 5 minutes, or is in progress, turns copper: in the strip, on its Join button and on its block, and as a row in the Overview.
 - The Extensions button shows the time of your next meeting today.
-- 5 minutes before a meeting with a video link, a system notification; a click opens the page on that meeting. **Remind me before a meeting** in Settings › Extensions › Google Calendar turns it off.
+- 5 minutes before a meeting with a video link, a copper banner under Squadron's header: its title, the time to its start, **Join** and **Google Calendar**. It goes 10 minutes after the start. With the extension's banners off (the banner's ⋯ menu), a system notification instead; a click opens the page on that meeting. **Remind me before a meeting** in Settings › Extensions › Google Calendar turns both off.
 
 Meetings you declined are left out.
 

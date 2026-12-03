@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.0 · 2026-12-03
+
+- 5 minutes before a meeting with a video link, a banner under Squadron's header shows it with **Join** and **Google Calendar**, until 10 minutes after its start. The system notification stays for those who turn the banners off. Needs Squadron 0.77.
+
 ## 0.3.0 · 2026-12-02
 
 - **Calendars** finds a colleague by name in your company directory as you type. It needs the People API and the `directory.readonly` scope on your Google client, then a new sign-in.

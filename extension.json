@@ -1,8 +1,8 @@
 {
   "id": "google-calendar",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "api": 1,
-  "squadron": ">=0.72.0",
+  "squadron": ">=0.77.0",
   "name": { "en": "Google Calendar", "fr": "Google Agenda" },
   "description": {
     "en": "Your week next to your agents: the meetings to come, a reminder 5 minutes before, and Join in one click",
@@ -61,8 +61,8 @@
           "id": "remind",
           "label": { "en": "Remind me before a meeting", "fr": "Me rappeler une réunion" },
           "hint": {
-            "en": "A system notification 5 minutes before a meeting that has a video link. A click opens the page on that meeting.",
-            "fr": "Une notification système 5 minutes avant une réunion qui a un lien visio. Un clic ouvre la page sur cette réunion."
+            "en": "A banner at the top of Squadron 5 minutes before a meeting that has a video link, with Join. With banners off, a system notification that opens the page on that meeting.",
+            "fr": "Une bannière en haut de Squadron 5 minutes avant une réunion qui a un lien visio, avec Rejoindre. Bannières coupées, une notification système qui ouvre la page sur cette réunion."
           },
           "kind": "toggle",
           "default": true
