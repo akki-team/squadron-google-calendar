@@ -3,6 +3,7 @@
 ## 0.4.0 · 2026-12-03
 
 - 5 minutes avant une réunion qui a un lien visio, une bannière sous le header de Squadron l'affiche avec **Rejoindre** et **Google Agenda**, jusqu'à 10 minutes après son début. La notification système reste pour ceux qui coupent les bannières. Nécessite Squadron 0.77.
+- **Ignorer** sur la bannière fait comme **Ignorer** dans la bande Prochaine, et **Rejoindre** comme **Ignorer complètement**.
 
 ## 0.3.1 · 2026-12-03
 
