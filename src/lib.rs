@@ -211,8 +211,30 @@ fn upcoming() -> Vec<Event> {
     UPCOMING.with(|u| u.borrow().clone())
 }
 
+fn dismissed(at: i64) -> BTreeMap<String, i64> {
+    let mut d: BTreeMap<String, i64> = state("dismissed");
+    d.retain(|_, end| *end > at);
+    d
+}
+
 fn post_upcoming() {
-    post(json!({ "type": "upcoming", "events": upcoming(), "now": now_ms() }));
+    let (list, at) = (upcoming(), now_ms());
+    let alert = cal::alert(&list, at, &dismissed(at)).map(|(e, p)| json!({ "account": e.account, "id": e.id, "start": e.start, "phase": p }));
+    post(json!({ "type": "upcoming", "events": list, "now": at, "alert": alert }));
+}
+
+fn dismiss(all: bool) {
+    let at = now_ms();
+    let mut d = dismissed(at);
+    let hit = cal::alert(&upcoming(), at, &d).map(|(e, p)| (cal::key(e), e.end, p));
+    if let Some((key, end, p)) = hit {
+        for p in if all { vec!["soon", "now"] } else { vec![p] } {
+            d.insert(format!("{key}|{p}"), end);
+        }
+    }
+    save("dismissed", &d);
+    apply();
+    post_upcoming();
 }
 
 fn poll() {
@@ -234,8 +256,8 @@ fn poll() {
 fn apply() {
     let list = upcoming();
     let at = now_ms();
-    host::set_badge(ITEM, cal::badge(&list, at).as_deref());
-    let waiting = cal::next(&list, at).filter(|e| cal::waits(e, at));
+    let waiting = cal::alert(&list, at, &dismissed(at)).map(|(e, _)| e);
+    host::set_badge(ITEM, waiting.map(|_| "1"));
     let detail = waiting.map(|e| cal::waiting_detail(e, at, fr()));
     let _ = host::set_waiting(ITEM, u32::from(waiting.is_some()), detail.as_deref(), None);
 }
@@ -246,18 +268,21 @@ fn remind() {
     sent.retain(|_, end| *end > at);
     if option("remind") {
         let mut banner = true;
-        for e in upcoming()
-            .iter()
-            .filter(|e| !e.all_day && !e.join.is_empty() && e.start > at && e.start - at <= SOON)
-        {
-            let key = format!("{}|{}", if e.uid.is_empty() { &e.id } else { &e.uid }, e.start);
-            if sent.contains_key(&key) {
+        let off = dismissed(at);
+        for (e, p) in upcoming().iter().filter_map(|e| cal::phase(e, at).map(|p| (e, p))).filter(|(e, p)| *p == "soon" || at - e.start < SOON) {
+            let key = format!("{}|{p}", cal::key(e));
+            if sent.contains_key(&key) || off.contains_key(&key) {
                 continue;
             }
             sent.insert(key, e.end);
             let n = cal::minutes_to(e, at);
             let title = if e.title.trim().is_empty() { if fr() { "Réunion" } else { "Meeting" } } else { e.title.trim() };
-            let head = if fr() { format!("{title} dans {n} min") } else { format!("{title} in {n} min") };
+            let head = match (p, fr()) {
+                ("soon", true) => format!("{title} dans {n} min"),
+                ("soon", false) => format!("{title} in {n} min"),
+                (_, true) => format!("{title} commence"),
+                (_, false) => format!("{title} is starting"),
+            };
             let body = format!("{} – {} · {}", cal::local(e, e.start), cal::local(e, e.end), e.provider);
             let data = json!({ "account": e.account, "id": e.id, "start": e.start });
             if banner {
@@ -313,6 +338,10 @@ fn panel(m: Value) {
             if let Some(focus) = host::state_get("focus") {
                 post(json!({ "type": "focus", "event": serde_json::from_str::<Value>(&focus).unwrap_or_default() }));
             }
+            Ok(json!({}))
+        }
+        "dismiss" => {
+            dismiss(m["all"].as_bool() == Some(true));
             Ok(json!({}))
         }
         "focused" => {

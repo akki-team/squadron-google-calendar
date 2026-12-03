@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use std::collections::BTreeMap;
 
 pub const MINUTE: i64 = 60_000;
 pub const SOON: i64 = 5 * MINUTE;
@@ -362,15 +363,28 @@ pub fn merge(mut events: Vec<Event>) -> Vec<Event> {
     events
 }
 
-pub fn next(events: &[Event], now: i64) -> Option<&Event> {
-    events
-        .iter()
-        .filter(|e| !e.all_day && !e.join.is_empty() && e.end > now)
-        .min_by_key(|e| e.start)
+pub fn key(e: &Event) -> String {
+    format!("{}|{}", if e.uid.is_empty() { &e.id } else { &e.uid }, e.start)
 }
 
-pub fn waits(e: &Event, now: i64) -> bool {
-    e.start - now <= SOON && e.end > now
+pub fn phase(e: &Event, now: i64) -> Option<&'static str> {
+    if e.all_day || e.join.is_empty() || now >= e.end {
+        None
+    } else if now >= e.start {
+        Some("now")
+    } else if e.start - now <= SOON {
+        Some("soon")
+    } else {
+        None
+    }
+}
+
+pub fn alert<'a>(events: &'a [Event], now: i64, dismissed: &BTreeMap<String, i64>) -> Option<(&'a Event, &'static str)> {
+    events
+        .iter()
+        .filter_map(|e| phase(e, now).map(|p| (e, p)))
+        .filter(|(e, p)| !dismissed.contains_key(&format!("{}|{p}", key(e))))
+        .min_by_key(|(e, _)| e.start)
 }
 
 pub fn local(e: &Event, ms: i64) -> String {
@@ -391,11 +405,6 @@ pub fn waiting_detail(e: &Event, now: i64, fr: bool) -> String {
     };
     let title = if e.title.trim().is_empty() { if fr { "Réunion" } else { "Meeting" } } else { e.title.trim() };
     format!("{}{suffix}", cut(title, 60 - suffix.chars().count()))
-}
-
-pub fn badge(events: &[Event], now: i64) -> Option<String> {
-    let e = next(events, now)?;
-    (e.day == day(now + e.offset * MINUTE)).then(|| local(e, e.start))
 }
 
 #[cfg(test)]
@@ -549,7 +558,7 @@ mod tests {
     }
 
     #[test]
-    fn next_waiting_and_badge() {
+    fn alert_soon_then_now() {
         let now = parse_time("2026-12-01T10:57:00+01:00").unwrap().0;
         let events = merge(vec![
             parse(&timed("Standup", "2026-12-01T09:30:00+01:00", "2026-12-01T09:45:00+01:00", json!({ "hangoutLink": "https://meet.google.com/a" })), "a", "").unwrap(),
@@ -558,14 +567,18 @@ mod tests {
             parse(&timed("Sprint review — Squadron", "2026-12-01T11:00:00+01:00", "2026-12-01T11:30:00+01:00", json!({ "hangoutLink": "https://meet.google.com/b" })), "b", "").unwrap(),
         ]);
         assert_eq!(events.len(), 3);
-        let n = next(&events, now).unwrap();
-        assert_eq!(n.title, "Sprint review — Squadron");
-        assert!(waits(n, now));
+        let none = BTreeMap::new();
+        let (n, p) = alert(&events, now, &none).unwrap();
+        assert_eq!((n.title.as_str(), p), ("Sprint review — Squadron", "soon"));
+        assert_eq!(alert(&events, now + 4 * MINUTE, &none).map(|(_, p)| p), Some("now"));
+        let mut dismissed = BTreeMap::from([(format!("{}|soon", key(n)), n.end)]);
+        assert!(alert(&events, now, &dismissed).is_none());
+        assert_eq!(alert(&events, now + 4 * MINUTE, &dismissed).map(|(_, p)| p), Some("now"));
+        dismissed.insert(format!("{}|now", key(n)), n.end);
+        assert!(alert(&events, now + 4 * MINUTE, &dismissed).is_none());
+        assert!(alert(&events, now - 10 * MINUTE, &none).is_none());
         assert_eq!(waiting_detail(n, now, false), "Sprint review — Squadron in 3 min");
         assert_eq!(waiting_detail(n, now + 8 * MINUTE, true), "Sprint review — Squadron · a commencé à 11:00");
-        assert!(!waits(n, now - 10 * MINUTE));
-        assert_eq!(badge(&events, now).as_deref(), Some("11:00"));
-        assert_eq!(badge(&events, now + 24 * 60 * MINUTE), None);
         let long = Event { title: "x".repeat(80), ..n.clone() };
         assert!(waiting_detail(&long, now, true).chars().count() <= 60);
     }

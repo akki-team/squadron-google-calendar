@@ -16,12 +16,12 @@ The Google Calendar page walks you through these steps. Both scopes only read: `
 ## Use
 
 - **Google Calendar** in the Extensions menu of the header opens the page: the week from Monday to Friday, or one day, with Today and ‹ ›. Pick one of your Google accounts, or all of them.
-- **Calendars** shows a colleague's calendar next to yours, each in its own colour: the calendars you follow in Google Calendar, or anyone you find by name in your company directory, or add by email address. People you add stay until you leave the page, and × removes them sooner. When their calendar shares only free/busy, their meetings show as **Busy**. Reminders, the badge and the Next strip stay on your own calendar.
+- **Calendars** shows a colleague's calendar next to yours, each in its own colour: the calendars you follow in Google Calendar, or anyone you find by name in your company directory, or add by email address. People you add stay until you leave the page, and × removes them sooner. When their calendar shares only free/busy, their meetings show as **Busy**. Reminders and the Next strip stay on your own calendar.
 - The **Next** strip shows the next meeting that has a video link (Google Meet, Zoom, Microsoft Teams), its countdown and **Join**, which opens the link in your browser.
 - Click a meeting: its time, Join, the link with a copy button, who comes and their answer, the description, and a link to Google Calendar.
 - A meeting that starts within 5 minutes, or is in progress, turns copper: in the strip, on its Join button and on its block, and as a row in the Overview.
 - The Extensions button shows the time of your next meeting today.
-- 5 minutes before a meeting with a video link, a copper banner under Squadron's header: its title, the time to its start, **Join** and **Google Calendar**. It goes 10 minutes after the start. With the extension's banners off (the banner's ⋯ menu), a system notification instead; a click opens the page on that meeting. **Remind me before a meeting** in Settings › Extensions › Google Calendar turns both off.
+- 5 minutes before a meeting with a video link, then when it starts, a copper banner under Squadron's header: its title, the time to its start, **Join** and **Google Calendar**. It goes 10 minutes after the start. With the extension's banners off (the banner's ⋯ menu), a system notification instead; a click opens the page on that meeting. The Google Calendar button shows **1** meanwhile. In the Next strip, **Ignore** removes the **1** until the meeting starts, **Ignore completely** for the whole meeting, from its ▾, and Join does too. **Remind me before a meeting** in Settings › Extensions › Google Calendar turns the banner and the notification off.
 
 Meetings you declined are left out.
 
