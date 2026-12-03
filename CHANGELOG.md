@@ -2,7 +2,7 @@
 
 ## 0.3.1 · 2026-12-03
 
-- The header button shows **1** instead of the time of your next meeting, which Squadron read as a count of 9: 5 minutes before a meeting, then when it starts, with a notification each time. **Ignore** in the Next strip removes it until the start, **Ignore completely** for the whole meeting, and Join does too.
+- The header button shows **1** instead of the time of your next meeting, which Squadron read as a count of 9: 5 minutes before a meeting, then when it starts, with a notification each time. The **Ignore** menu in the Next strip: **Ignore** removes it until the start, **Ignore completely** for the whole meeting, and Join does too.
 
 ## 0.3.0 · 2026-12-02
 

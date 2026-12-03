@@ -102,7 +102,7 @@ function ask(type, payload = {}) {
   })
 }
 
-const S = { accounts: [], acc: '', mode: 'week', anchor: midnight(new Date()), events: [], errors: [], upcoming: [], loading: false, sel: null, accMenu: false, calMenu: false, sugg: [], suggIdx: 0, suggMsg: '', suggSignin: '', cals: [], added: [], on: new Set(), alert: null, focus: null, scroll: true, ready: false, loaded: '' }
+const S = { accounts: [], acc: '', mode: 'week', anchor: midnight(new Date()), events: [], errors: [], upcoming: [], loading: false, sel: null, accMenu: false, calMenu: false, sugg: [], suggIdx: 0, suggMsg: '', suggSignin: '', cals: [], added: [], on: new Set(), alert: null, ignMenu: false, focus: null, scroll: true, ready: false, loaded: '' }
 const live = () => S.accounts.filter((a) => a.status === 'ok')
 
 squadron.on((msg) => {
@@ -227,7 +227,8 @@ function avatars(e, n = 4) {
 const joinBtn = (e, now, sm) => e.join ? `<a class="join ${hot(e, now) ? 'hot' : ''} ${sm ? 'sm' : ''}" ${isAlert(e) ? 'data-alert' : ''} href="${esc(e.join)}" target="_blank" rel="noopener">${IC.cam}${T.join}</a>` : ''
 const googleUrl = (e) => e.url ? `${e.url}${e.url.includes('?') ? '&' : '?'}authuser=${encodeURIComponent(e.email)}` : ''
 
-const ignoreBtns = () => `<button class="flat sm" data-dismiss title="${S.alert.phase === 'soon' ? T.ignoreHint : T.ignoreAllHint}">${T.ignore}</button>${S.alert.phase === 'soon' ? `<button class="flat sm" data-dismiss="all" title="${T.ignoreAllHint}">${T.ignoreAll}</button>` : ''}`
+const ignoreBtns = () => S.alert.phase !== 'soon' ? `<button class="flat sm" data-dismiss title="${T.ignoreAllHint}">${T.ignore}</button>`
+  : `<span class="ign"><button class="flat sm" data-act="ignmenu">${T.ignore}${IC.down}</button>${S.ignMenu ? `<div class="menu"><div class="o" data-dismiss><span class="nm">${T.ignore}<small>${T.ignoreHint}</small></span></div><div class="o" data-dismiss="all"><span class="nm">${T.ignoreAll}<small>${T.ignoreAllHint}</small></span></div></div>` : ''}</span>`
 
 function stripView(now) {
   const e = S.upcoming.find(isAlert) || nextUp(now)
@@ -427,6 +428,7 @@ function wire(app) {
     if (act === 'today') { S.anchor = midnight(new Date()); S.sel = null; S.scroll = true; load() }
     if (act === 'prev') go(-1)
     if (act === 'next') go(1)
+    if (act === 'ignmenu') { S.ignMenu = !S.ignMenu; S.accMenu = false; S.calMenu = false; render() }
     if (act === 'accmenu') { S.accMenu = !S.accMenu; S.calMenu = false; render() }
     if (act === 'calmenu') { S.calMenu = !S.calMenu; S.accMenu = false; render(); if (S.calMenu) { loadCals(); app.querySelector('.addcal')?.focus() } }
     if (act === 'add') { S.accMenu = false; render(); ask('signin', { account: '' }).catch((err) => { G.err = err.message; render() }) }
@@ -471,7 +473,7 @@ function wire(app) {
     const [account, ...id] = el.dataset.focus.split(':')
     focusOn({ account, id: id.join(':'), start: +el.dataset.start })
   })
-  app.querySelectorAll('[data-dismiss]').forEach((b) => b.onclick = (e) => { e.stopPropagation(); ask('dismiss', { all: b.dataset.dismiss === 'all' }) })
+  app.querySelectorAll('[data-dismiss]').forEach((b) => b.onclick = (e) => { e.stopPropagation(); S.ignMenu = false; ask('dismiss', { all: b.dataset.dismiss === 'all' }) })
   app.querySelectorAll('a.join[data-alert]').forEach((a) => a.addEventListener('click', () => ask('dismiss', { all: true })))
   app.querySelectorAll('[data-close]').forEach((b) => b.onclick = (e) => { e.stopPropagation(); S.sel = null; render() })
   app.querySelectorAll('[data-copy]').forEach((el) => el.onclick = (e) => {
@@ -484,10 +486,10 @@ function wire(app) {
 
 document.addEventListener('click', (e) => {
   if (e.target.closest('a, .pop, .menu')) return
-  if (S.accMenu || S.calMenu || S.sel) { S.accMenu = false; S.calMenu = false; S.sel = null; render() }
+  if (S.accMenu || S.calMenu || S.ignMenu || S.sel) { S.accMenu = false; S.calMenu = false; S.ignMenu = false; S.sel = null; render() }
 })
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && (S.sel || S.accMenu || S.calMenu)) { S.sel = null; S.accMenu = false; S.calMenu = false; render() }
+  if (e.key === 'Escape' && (S.sel || S.accMenu || S.calMenu || S.ignMenu)) { S.sel = null; S.accMenu = false; S.calMenu = false; S.ignMenu = false; render() }
 })
 window.addEventListener('resize', () => placePop(document.getElementById('app')))
 

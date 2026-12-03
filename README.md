@@ -21,7 +21,7 @@ The Google Calendar page walks you through these steps. Both scopes only read: `
 - Click a meeting: its time, Join, the link with a copy button, who comes and their answer, the description, and a link to Google Calendar.
 - A meeting that starts within 5 minutes, or is in progress, turns copper: in the strip, on its Join button and on its block, and as a row in the Overview.
 - The Extensions button shows the time of your next meeting today.
-- 5 minutes before a meeting with a video link, then when it starts, a system notification, and **1** on the Google Calendar button; a click opens the page on that meeting. In the Next strip, **Ignore** removes the **1** until the meeting starts, **Ignore completely** for the whole meeting, and Join does too. **Remind me before a meeting** in Settings › Extensions › Google Calendar turns it off.
+- 5 minutes before a meeting with a video link, then when it starts, a system notification, and **1** on the Google Calendar button; a click opens the page on that meeting. In the Next strip, the **Ignore** menu: **Ignore** removes the **1** until the meeting starts, **Ignore completely** for the whole meeting, and Join does too. **Remind me before a meeting** in Settings › Extensions › Google Calendar turns it off.
 
 Meetings you declined are left out.
 
